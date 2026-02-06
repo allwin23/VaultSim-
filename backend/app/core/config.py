@@ -1,8 +1,17 @@
-"""Config module"""
+from pydantic_settings import BaseSettings
 
-import os
+class Settings(BaseSettings):
+    DATABASE_URL: str
+    REDIS_URL: str
 
-DEBUG = os.getenv("DEBUG", "False").lower() == "true"
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:pass@localhost/vaultsim")
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
+    GEMINI_API_KEY: str
+    GEMINI_MODEL: str = "gemini-1.5-flash"
+
+    SESSION_TIMEOUT_MINUTES: int = 30
+    MAX_REQUESTS_PER_MINUTE: int = 60
+
+    class Config:
+        env_file = "../.env"
+
+
+settings = Settings()

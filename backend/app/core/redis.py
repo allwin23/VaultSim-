@@ -1,6 +1,7 @@
-"""Redis client module"""
+import redis.asyncio as redis
+from app.core.config import settings
 
-class RedisClient:
-    @staticmethod
-    def get():
-        return None  # placeholder
+redis_client = redis.from_url(settings.REDIS_URL)
+
+async def get_redis():
+    return redis_client

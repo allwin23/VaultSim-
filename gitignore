@@ -1,0 +1,24 @@
+# Environments and Secrets
+.env
+.env.local
+.venv/
+env/
+venv/
+
+# Modal & Infrastructure
+.modal/
+infrastructure/modal/__pycache__/
+*.image_id
+
+# Model Weights (If you download models locally for testing)
+models/
+.ollama/
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
