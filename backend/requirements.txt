@@ -5,4 +5,7 @@ psycopg2-binary
 redis
 pydantic-settings
 python-dotenv
-google-generativeai
+google-genai
+pymupdf
+python-multipart
+time 

@@ -10,5 +10,5 @@ class AuditLog(Base):
     session_id = Column(UUID(as_uuid=True), ForeignKey('sessions.id'))
     timestamp = Column(DateTime, nullable=False, default=datetime.utcnow)
     event_type = Column(String(50), nullable=False)
-    metadata = Column(JSONB)
+    event_metadata = Column(JSONB)
     ip_address = Column(INET)
