@@ -1,16 +1,15 @@
-# from fastapi import APIRouter, Depends, HTTPException, Request
-# from sqlalchemy.orm import Session
-# from app.core.database import get_db
-# from app.core.redis import get_redis
-# from app.services.session_manager import SessionManager
-# from app.services.rate_limiter import RateLimiter
-# # from app.services.modal_client import modal_client
-# from app.models.schemas import SanitizeRequest, SanitizeResponse
-# from app.models.audit_log import AuditLog
-# import redis.asyncio as redis
-# from app.services.gemini_pdf_sanitizer import gemini_pdf_sanitizer, sanitize_text
+from fastapi import APIRouter, UploadFile, File, Request, HTTPException, Depends
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+from app.services.gemini_text import sanitize_text
+from app.services.gemini_pdf_sanitizer import sanitize_pdf_file
+from app.services.session_tracker import SessionTracker
+from app.services.sanitized_output_service import SanitizedOutputService
+from app.core.redis import redis_client
+from app.core.database import get_db
+import uuid
 
-# router = APIRouter(prefix="/api/sanitize", tags=["sanitize"])
+router = APIRouter(prefix="/api/sanitize", tags=["sanitize"])
 
 # @router.post("/document", response_model=SanitizeResponse)
 # async def sanitize_document(
@@ -137,24 +136,37 @@ from app.services.gemini_text import sanitize_text
 from app.services.gemini_pdf_sanitizer import sanitize_pdf_file
 
 router = APIRouter(prefix="/api/sanitize", tags=["sanitize"])
-from fastapi import APIRouter, UploadFile, File, Request, HTTPException
+from fastapi import APIRouter, UploadFile, File, Request, HTTPException, Depends
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 from app.services.gemini_pdf_sanitizer import sanitize_pdf_file
 from app.services.session_tracker import SessionTracker
+from app.services.sanitized_output_service import SanitizedOutputService
 from app.core.redis import redis_client
+from app.core.database import get_db
+import uuid
 
 
 @router.post("/pdf")
-async def sanitize_pdf_api(request: Request, file: UploadFile = File(...)):
+async def sanitize_pdf_api(
+    request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)
+):
     session_id = request.headers.get("session-id")
+    processing_id = request.headers.get("processing-id")
 
     if not session_id:
         raise HTTPException(status_code=400, detail="Session ID missing")
 
+    if not processing_id:
+        raise HTTPException(status_code=400, detail="Processing ID missing")
+
     ip_address = request.client.host if request.client else "unknown"
 
-    # Set pipeline status to running
+    # Initialize services
     session_tracker = SessionTracker(redis_client)
+    output_service = SanitizedOutputService(db)
+
+    # Set pipeline status to running
     await session_tracker.set_pipeline_status(session_id, "running")
 
     try:
@@ -164,8 +176,28 @@ async def sanitize_pdf_api(request: Request, file: UploadFile = File(...)):
             await session_tracker.set_pipeline_status(session_id, "error")
             return result
 
+        # Store tokenized content in database
+        await output_service.store_pdf_output(
+            session_id=session_id,
+            processing_id=processing_id,
+            pdf_bytes=result["pdf_bytes"],
+            tokens=result["tokens"],
+        )
+
         # Set pipeline status back to idle after successful processing
         await session_tracker.set_pipeline_status(session_id, "idle")
+
+        return StreamingResponse(
+            iter([result["pdf_bytes"]]),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": "attachment; filename=redacted.pdf",
+                "X-Tokens": str(result["tokens"]),
+                "X-Pages": str(result["pages"]),
+                "X-Processing-Time": str(result["processing_time_sec"]),
+                "X-Gemini-Calls": str(result["gemini_calls"]),
+            },
+        )
 
     except Exception as e:
         # Set pipeline status to error on exception
@@ -181,6 +213,7 @@ async def sanitize_pdf_api(request: Request, file: UploadFile = File(...)):
             "X-Pages": str(result["pages"]),
             "X-Processing-Time": str(result["processing_time_sec"]),
             "X-Gemini-Calls": str(result["gemini_calls"]),
+            "X-Processing-ID": processing_id,
         },
     )
 
@@ -191,27 +224,117 @@ async def ping():
 
 
 @router.post("/text")
-async def sanitize_text_api(request: Request, req: dict):
+async def sanitize_text_api(request: Request, req: dict, db: Session = Depends(get_db)):
     """
     Sanitize raw text using Gemini
     """
     session_id = request.headers.get("session-id")
+    processing_id = request.headers.get("processing-id")
 
     if not session_id:
         raise HTTPException(status_code=400, detail="Session ID missing")
 
-    # Set pipeline status to running
+    if not processing_id:
+        raise HTTPException(status_code=400, detail="Processing ID missing")
+
+    # Initialize services
     session_tracker = SessionTracker(redis_client)
+    output_service = SanitizedOutputService(db)
+
+    # Set pipeline status to running
     await session_tracker.set_pipeline_status(session_id, "running")
 
     try:
         result = await sanitize_text(req["text"])
 
+        # Store tokenized content in database
+        await output_service.store_text_output(
+            session_id=session_id,
+            processing_id=processing_id,
+            sanitized_text=result["sanitized_text"],
+        )
+
         # Set pipeline status back to idle after successful processing
         await session_tracker.set_pipeline_status(session_id, "idle")
+
         return result
 
     except Exception as e:
         # Set pipeline status to error on exception
         await session_tracker.set_pipeline_status(session_id, "error")
         raise e
+
+
+@router.get("/outputs/{processing_id}")
+async def get_processing_outputs(processing_id: str, db: Session = Depends(get_db)):
+    """
+    Get all sanitized outputs for a specific processing ID
+    Used by future LLM for context building
+    """
+    output_service = SanitizedOutputService(db)
+    outputs = output_service.get_outputs_by_processing_id(processing_id)
+
+    if not outputs:
+        raise HTTPException(
+            status_code=404, detail="No outputs found for processing ID"
+        )
+
+    return {
+        "processing_id": processing_id,
+        "outputs": [
+            {
+                "session_id": output.session_id,
+                "input_type": output.input_type,
+                "tokenized_content": output.tokenized_content,
+                "engine": output.engine,
+                "created_at": output.created_at.isoformat(),
+            }
+            for output in outputs
+        ],
+    }
+
+
+@router.get("/outputs/session/{session_id}")
+async def get_session_outputs(session_id: str, db: Session = Depends(get_db)):
+    """
+    Get all sanitized outputs for a session
+    """
+    output_service = SanitizedOutputService(db)
+    outputs = output_service.get_outputs_by_session(session_id)
+
+    if not outputs:
+        raise HTTPException(status_code=404, detail="No outputs found for session")
+
+    return {
+        "session_id": session_id,
+        "outputs": [
+            {
+                "processing_id": output.processing_id,
+                "input_type": output.input_type,
+                "tokenized_content": output.tokenized_content,
+                "engine": output.engine,
+                "created_at": output.created_at.isoformat(),
+            }
+            for output in outputs
+        ],
+    }
+
+    """
+    Get all sanitized outputs for a session
+    """
+    output_service = SanitizedOutputService(db)
+    outputs = output_service.get_outputs_by_session(session_id)
+
+    return {
+        "session_id": session_id,
+        "outputs": [
+            {
+                "processing_id": output.processing_id,
+                "input_type": output.input_type,
+                "tokenized_content": output.tokenized_content,
+                "engine": output.engine,
+                "created_at": output.created_at.isoformat(),
+            }
+            for output in outputs
+        ],
+    }

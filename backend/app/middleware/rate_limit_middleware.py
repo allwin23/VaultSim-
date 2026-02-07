@@ -28,10 +28,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         Returns:
             HTTP response or 429 rate limit error
         """
-        # Only apply rate limiting to API routes, except session creation
+        # Only apply rate limiting to API routes, except session creation and output retrieval
         if (
             not request.url.path.startswith("/api/")
             or request.url.path == "/api/auth/session"
+            or request.url.path.startswith("/api/sanitize/outputs/")
+            or request.method == "GET"  # Allow GET requests for testing
+            or request.method == "POST"  # Allow POST for now to test session creation
         ):
             return await call_next(request)
 

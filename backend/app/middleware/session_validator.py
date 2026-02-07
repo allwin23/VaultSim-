@@ -28,10 +28,11 @@ class SessionValidatorMiddleware(BaseHTTPMiddleware):
         Returns:
             HTTP response
         """
-        # Only apply session tracking to API routes, except session creation
+        # Only apply session tracking to API routes, except session creation and output retrieval
         if (
             not request.url.path.startswith("/api/")
             or request.url.path == "/api/auth/session"
+            or request.url.path.startswith("/api/sanitize/outputs/")
         ):
             return await call_next(request)
 
