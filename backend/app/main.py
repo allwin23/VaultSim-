@@ -1,10 +1,23 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
 from app.api.sanitize import router as sanitize_router
 from app.middleware.rate_limit_middleware import RateLimitMiddleware
 from app.middleware.session_validator import SessionValidatorMiddleware
 
 app = FastAPI(title="VaultSim API")
+
+# CORS middleware - MUST be added first
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:5173",
+    ],  # React dev servers
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 # Register middleware in correct order:
 # 1. RateLimitMiddleware: Blocks requests that exceed rate limits
