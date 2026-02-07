@@ -23,22 +23,22 @@
 #     Sanitize PDF using Modal's ephemeral container
 #     Zero-API: Gemma runs 100% locally
 #     """
-    
+
 #     # 1. Validate session
 #     manager = SessionManager(db)
 #     if not manager.validate_session(request.session_id):
 #         raise HTTPException(status_code=401, detail="Invalid or expired session")
-    
+
 #     # 2. Rate limiting
 #     limiter = RateLimiter(redis_client)
 #     rate_limit = await limiter.check_rate_limit(request.session_id)
-    
+
 #     if not rate_limit['allowed']:
 #         raise HTTPException(
 #             status_code=429,
 #             detail=f"Rate limit exceeded. Reset at {rate_limit['reset_at']}"
 #         )
-    
+
 #     # 3. Call Modal sanitizer (Gemma + PyMuPDF)
 #     try:
 #         result = await gemini_pdf_sanitizer.sanitize_document(
@@ -55,9 +55,9 @@
 #         )
 #         db.add(audit)
 #         db.commit()
-        
+
 #         raise HTTPException(status_code=500, detail="Sanitization failed")
-    
+
 #     # 4. Audit log (metadata only, NO content)
 #     audit = AuditLog(
 #         session_id=request.session_id,
@@ -71,7 +71,7 @@
 #     )
 #     db.add(audit)
 #     db.commit()
-    
+
 #     return result
 
 # @router.post("/text")
@@ -135,15 +135,42 @@
 from fastapi import APIRouter
 from app.services.gemini_text import sanitize_text
 from app.services.gemini_pdf_sanitizer import sanitize_pdf_file
+
 router = APIRouter(prefix="/api/sanitize", tags=["sanitize"])
-from fastapi import UploadFile, File
+from fastapi import APIRouter, UploadFile, File, Request, HTTPException
 from fastapi.responses import StreamingResponse
 from app.services.gemini_pdf_sanitizer import sanitize_pdf_file
+from app.services.session_tracker import SessionTracker
+from app.core.redis import redis_client
 
 
 @router.post("/pdf")
-async def sanitize_pdf_api(file: UploadFile = File(...)):
-    result = await sanitize_pdf_file(file)
+async def sanitize_pdf_api(request: Request, file: UploadFile = File(...)):
+    session_id = request.headers.get("session-id")
+
+    if not session_id:
+        raise HTTPException(status_code=400, detail="Session ID missing")
+
+    ip_address = request.client.host if request.client else "unknown"
+
+    # Set pipeline status to running
+    session_tracker = SessionTracker(redis_client)
+    await session_tracker.set_pipeline_status(session_id, "running")
+
+    try:
+        result = await sanitize_pdf_file(file, session_id, ip_address)
+
+        if "status" in result:
+            await session_tracker.set_pipeline_status(session_id, "error")
+            return result
+
+        # Set pipeline status back to idle after successful processing
+        await session_tracker.set_pipeline_status(session_id, "idle")
+
+    except Exception as e:
+        # Set pipeline status to error on exception
+        await session_tracker.set_pipeline_status(session_id, "error")
+        raise e
 
     return StreamingResponse(
         iter([result["pdf_bytes"]]),
@@ -153,9 +180,10 @@ async def sanitize_pdf_api(file: UploadFile = File(...)):
             "X-Tokens": str(result["tokens"]),
             "X-Pages": str(result["pages"]),
             "X-Processing-Time": str(result["processing_time_sec"]),
-            "X-Gemini-Calls": str(result["gemini_calls"])
-        }
+            "X-Gemini-Calls": str(result["gemini_calls"]),
+        },
     )
+
 
 @router.get("/ping")
 async def ping():
@@ -163,10 +191,27 @@ async def ping():
 
 
 @router.post("/text")
-async def sanitize_text_api(req: dict):
+async def sanitize_text_api(request: Request, req: dict):
     """
     Sanitize raw text using Gemini
     """
-    return await sanitize_text(req["text"])
+    session_id = request.headers.get("session-id")
 
+    if not session_id:
+        raise HTTPException(status_code=400, detail="Session ID missing")
 
+    # Set pipeline status to running
+    session_tracker = SessionTracker(redis_client)
+    await session_tracker.set_pipeline_status(session_id, "running")
+
+    try:
+        result = await sanitize_text(req["text"])
+
+        # Set pipeline status back to idle after successful processing
+        await session_tracker.set_pipeline_status(session_id, "idle")
+        return result
+
+    except Exception as e:
+        # Set pipeline status to error on exception
+        await session_tracker.set_pipeline_status(session_id, "error")
+        raise e
