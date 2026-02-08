@@ -2,7 +2,7 @@
  * TEST SECURITY VAULT PAGE - Inline Styling
  */
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useVault } from '../hooks/useVault';
 import { useDetokenizer } from '../hooks/useDetokenizer';
 import { getApiClient, generateProcessingId } from '../utils/api';
@@ -26,12 +26,25 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   detokenized?: string;
+  processingId?: string;
+}
+
+interface PdfTestResult {
+  fileName: string;
+  fileSize: number;
+  pages: number;
+  tokenCount: number;
+  processingTime: number;
+  geminiCalls: number;
+  success: boolean;
+  error?: string;
 }
 
 export function TestSecurityVaultPage() {
-  const { vault, ready: vaultReady, initialize: initVault, wipe: wipeVault } = useVault();
+  const { vault, ready: vaultReady, initialize: initVault, wipe: wipeVault, storeFromTokenMap } = useVault();
   const { detokenize } = useDetokenizer();
   const apiClient = getApiClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [testState, setTestState] = useState<TestState>({
     sessionId: null,
@@ -42,6 +55,7 @@ export function TestSecurityVaultPage() {
 
   const [vaultStats, setVaultStats] = useState<VaultStats | null>(null);
   const [textTestResult, setTextTestResult] = useState<TextTestResult | null>(null);
+  const [pdfTestResult, setPdfTestResult] = useState<PdfTestResult | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -68,10 +82,10 @@ export function TestSecurityVaultPage() {
       });
     } catch (error) {
       console.error('Session creation error:', error);
-      const message = error instanceof Error ? error.message : String(error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
       setTestState((prev) => ({
         ...prev,
-        lastError: `Session creation failed: ${message}`,
+        lastError: `Session creation failed: ${errorMessage}`,
         lastSuccess: null,
       }));
     } finally {
@@ -89,6 +103,13 @@ export function TestSecurityVaultPage() {
     try {
       const processingId = generateProcessingId();
       const response = await apiClient.sanitizeText(testState.sessionId, processingId, inputText);
+      
+      // Store tokens in vault using the optimized hook method
+      if (Object.keys(response.tokens).length > 0) {
+        await storeFromTokenMap(response.tokens);
+        console.log(`[TestVault] Stored ${Object.keys(response.tokens).length} tokens in vault`);
+      }
+      
       const detokenizedText = await detokenize(response.sanitized_text);
 
       setTextTestResult({
@@ -116,21 +137,93 @@ export function TestSecurityVaultPage() {
     }
   };
 
+  const handlePdfUpload = async (file: File) => {
+    if (!testState.sessionId) {
+      setTestState((prev) => ({ ...prev, lastError: 'Session not initialized' }));
+      return;
+    }
+
+    if (!file || file.type !== 'application/pdf') {
+      setTestState((prev) => ({ ...prev, lastError: 'Please select a valid PDF file' }));
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const processingId = generateProcessingId();
+      const response = await apiClient.sanitizePdf(testState.sessionId, processingId, file);
+      
+      // Store tokens in vault using the optimized hook method
+      if (Object.keys(response.tokens).length > 0) {
+        await storeFromTokenMap(response.tokens);
+        console.log(`[TestVault] Stored ${Object.keys(response.tokens).length} tokens from PDF in vault`);
+      }
+
+      setPdfTestResult({
+        fileName: file.name,
+        fileSize: file.size,
+        pages: response.pages,
+        tokenCount: Object.keys(response.tokens).length,
+        processingTime: response.processing_time_sec,
+        geminiCalls: response.gemini_calls,
+        success: true,
+      });
+
+      if (vault) {
+        const stats = await vault.getStats();
+        setVaultStats(stats);
+      }
+
+      setTestState((prev) => ({
+        ...prev,
+        lastSuccess: `PDF processed: ${response.pages} pages, ${Object.keys(response.tokens).length} tokens`,
+        lastError: null,
+      }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setPdfTestResult({
+        fileName: file.name,
+        fileSize: file.size,
+        pages: 0,
+        tokenCount: 0,
+        processingTime: 0,
+        geminiCalls: 0,
+        success: false,
+        error: message,
+      });
+      setTestState((prev) => ({ ...prev, lastError: `PDF processing failed: ${message}`, lastSuccess: null }));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSendChatMessage = async () => {
     if (!chatInput.trim() || !testState.sessionId) return;
 
     setLoading(true);
     try {
       const processingId = generateProcessingId();
-      setChatMessages((prev) => [...prev, { role: 'user', content: chatInput }]);
+      const userMessage = chatInput.trim();
+      
+      // Add user message immediately
+      setChatMessages((prev) => [...prev, { 
+        role: 'user', 
+        content: userMessage,
+        processingId 
+      }]);
 
-      const response = await apiClient.sanitizeText(testState.sessionId, processingId, chatInput);
-      const assistantResponse = `You said: ${response.sanitized_text}. I acknowledge this message.`;
-      const detokenizedAssistant = await detokenize(assistantResponse);
+      // Use proper chat endpoint
+      const response = await apiClient.sendChat(testState.sessionId, processingId, userMessage);
+      const detokenizedAssistant = await detokenize(response.response);
 
       setChatMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: assistantResponse, detokenized: detokenizedAssistant },
+        { 
+          role: 'assistant', 
+          content: response.response, 
+          detokenized: detokenizedAssistant,
+          processingId 
+        },
       ]);
 
       if (vault) {
@@ -140,7 +233,11 @@ export function TestSecurityVaultPage() {
 
       setChatInput('');
 
-      setTestState((prev) => ({ ...prev, lastSuccess: `Chat message processed`, lastError: null }));
+      setTestState((prev) => ({ 
+        ...prev, 
+        lastSuccess: `Chat processed: ${Object.keys(response.tokens).length} tokens created`, 
+        lastError: null 
+      }));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setTestState((prev) => ({ ...prev, lastError: `Chat failed: ${message}`, lastSuccess: null }));
@@ -164,7 +261,12 @@ export function TestSecurityVaultPage() {
       await wipeVault();
       setVaultStats(null);
       setTextTestResult(null);
+      setPdfTestResult(null);
       setChatMessages([]);
+      setChatInput('');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
       setTestState((prev) => ({
         ...prev,
         sessionId: null,
@@ -296,8 +398,73 @@ export function TestSecurityVaultPage() {
             )}
           </div>
 
+          <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '0.5rem', padding: '1.5rem', marginBottom: '1.5rem' }}>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'white', marginBottom: '1rem' }}>3. PDF Upload & Processing</h2>
+            <p style={{ color: '#cbd5e1', fontSize: '0.875rem', marginBottom: '1rem' }}>Upload PDF documents for PII detection and redaction</p>
+            
+            <input
+              type="file"
+              accept=".pdf"
+              ref={fileInputRef}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  handlePdfUpload(file);
+                }
+              }}
+              disabled={loading || !vaultReady}
+              style={{
+                display: 'none',
+              }}
+            />
+            
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={loading || !vaultReady}
+              style={{
+                width: '100%',
+                padding: '0.5rem 1rem',
+                borderRadius: '0.375rem',
+                fontWeight: '600',
+                border: 'none',
+                cursor: loading || !vaultReady ? 'not-allowed' : 'pointer',
+                background: vaultReady ? '#7c3aed' : '#475569',
+                color: 'white',
+                opacity: loading || !vaultReady ? 0.5 : 1,
+                marginBottom: '0.75rem',
+              }}
+            >
+              {loading ? 'Processing PDF...' : 'Select PDF File'}
+            </button>
+
+            {pdfTestResult && (
+              <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div style={{ padding: '0.75rem', background: pdfTestResult.success ? 'rgba(20, 83, 45, 0.2)' : 'rgba(127, 29, 29, 0.2)', borderRadius: '0.375rem', border: `1px solid ${pdfTestResult.success ? '#16a34a' : '#dc2626'}` }}>
+                  <div style={{ fontSize: '0.875rem', fontWeight: '600', color: pdfTestResult.success ? '#86efac' : '#fca5a5', marginBottom: '0.5rem' }}>
+                    {pdfTestResult.success ? '✓ PDF Processed Successfully' : '✗ PDF Processing Failed'}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: '#cbd5e1', lineHeight: '1.4' }}>
+                    <div>File: {pdfTestResult.fileName}</div>
+                    <div>Size: {(pdfTestResult.fileSize / 1024).toFixed(1)} KB</div>
+                    {pdfTestResult.success && (
+                      <>
+                        <div>Pages: {pdfTestResult.pages}</div>
+                        <div>Tokens: {pdfTestResult.tokenCount}</div>
+                        <div>Processing Time: {pdfTestResult.processingTime.toFixed(2)}s</div>
+                        <div>Gemini Calls: {pdfTestResult.geminiCalls}</div>
+                      </>
+                    )}
+                    {pdfTestResult.error && (
+                      <div style={{ color: '#fca5a5', marginTop: '0.25rem' }}>Error: {pdfTestResult.error}</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: '0.5rem', padding: '1.5rem' }}>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'white', marginBottom: '1rem' }}>3. Chat Simulation</h2>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'white', marginBottom: '1rem' }}>4. Chat Simulation</h2>
             <p style={{ color: '#cbd5e1', fontSize: '0.875rem', marginBottom: '1rem' }}>Send messages with PII for tokenization</p>
 
             <div style={{ background: '#0f172a', borderRadius: '0.375rem', padding: '0.75rem', height: '12rem', overflowY: 'auto', marginBottom: '0.75rem', border: '1px solid #334155' }}>

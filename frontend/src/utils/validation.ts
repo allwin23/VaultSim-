@@ -32,9 +32,11 @@ export class InputValidator {
       return { isValid: false, error: 'Session ID too long' };
     }
 
-    // Only allow alphanumeric, dash, underscore
+    // Allow alphanumeric, dash, underscore, and UUID format (with hyphens)
     const sessionIdPattern = /^[a-zA-Z0-9_-]+$/;
-    if (!sessionIdPattern.test(sanitized)) {
+    const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    
+    if (!sessionIdPattern.test(sanitized) && !uuidPattern.test(sanitized)) {
       return { isValid: false, error: 'Invalid session ID format' };
     }
 
@@ -197,9 +199,11 @@ export class InputValidator {
       return { isValid: false, error: 'Invalid processing ID length' };
     }
 
-    // Allow alphanumeric, underscore, hyphen
+    // Allow alphanumeric, underscore, hyphen, and UUID format (with hyphens)
     const pattern = /^[a-zA-Z0-9_-]+$/;
-    if (!pattern.test(sanitized)) {
+    const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+    
+    if (!pattern.test(sanitized) && !uuidPattern.test(sanitized)) {
       return { isValid: false, error: 'Invalid processing ID format' };
     }
 

@@ -151,8 +151,12 @@ import uuid
 async def sanitize_pdf_api(
     request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)
 ):
-    session_id = request.headers.get("session-id")
-    processing_id = request.headers.get("processing-id")
+    session_id = request.headers.get("session-id") or request.headers.get(
+        "X-Session-ID"
+    )
+    processing_id = request.headers.get("processing-id") or request.headers.get(
+        "X-Processing-ID"
+    )
 
     if not session_id:
         raise HTTPException(status_code=400, detail="Session ID missing")
@@ -228,8 +232,12 @@ async def sanitize_text_api(request: Request, req: dict, db: Session = Depends(g
     """
     Sanitize raw text using Gemini
     """
-    session_id = request.headers.get("session-id")
-    processing_id = request.headers.get("processing-id")
+    session_id = request.headers.get("session-id") or request.headers.get(
+        "X-Session-ID"
+    )
+    processing_id = request.headers.get("processing-id") or request.headers.get(
+        "X-Processing-ID"
+    )
 
     if not session_id:
         raise HTTPException(status_code=400, detail="Session ID missing")

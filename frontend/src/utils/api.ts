@@ -15,6 +15,7 @@
  */
 
 import { getVault } from '../utils/Vault';
+import { createProcessingId } from './generateProcessingId';
 
 // ============ Type Definitions ============
 
@@ -62,6 +63,16 @@ export interface SanitizedOutput {
   created_at: string;
 }
 
+export interface ChatRequest {
+  message: string;
+}
+
+export interface ChatResponse {
+  response: string;
+  tokens: Record<string, string>;
+  engine: string;
+}
+
 export interface HealthCheckResponse {
   status: 'ok' | 'degraded' | 'error';
   timestamp: string;
@@ -73,7 +84,14 @@ class ApiClient {
   private apiUrl: string;
 
   constructor() {
-    this.apiUrl = (import.meta as any).env.VITE_API_URL || 'http://localhost:8001';
+    // Smart URL resolution with proper fallbacks
+    if (import.meta.env.VITE_API_URL) {
+      this.apiUrl = import.meta.env.VITE_API_URL;
+    } else if (import.meta.env.PROD) {
+      this.apiUrl = '/api'; // Production: relative to current host
+    } else {
+      this.apiUrl = 'http://localhost:8000/api'; // Development: direct to backend
+    }
   }
 
   /**
@@ -320,6 +338,51 @@ class ApiClient {
   }
 
   /**
+   * Send chat message with PII detection and tokenization
+   * 
+   * SECURITY CRITICAL:
+   * 1. Backend detects PII in chat messages
+   * 2. Returns tokenized response + token map
+   * 3. Frontend MUST immediately call vault.storeFromTokenMap(tokens)
+   * 4. Only then render the detokenized response
+   * 
+   * @param sessionId - Active session ID
+   * @param processingId - Unique ID for this operation
+   * @param message - Chat message to send
+   */
+  async sendChat(
+    sessionId: string,
+    processingId: string,
+    message: string
+  ): Promise<ChatResponse> {
+    const response = await this.request<ChatResponse>(
+      'POST',
+      '/api/chat',
+      {
+        body: { message },
+        sessionId,
+        processingId,
+      }
+    );
+
+    // SECURITY: Immediately store tokens in vault
+    if (response.tokens && Object.keys(response.tokens).length > 0) {
+      const vault = getVault();
+      if (vault.isReady()) {
+        try {
+          await vault.storeFromTokenMap(response.tokens);
+          console.log(`[API] Stored ${Object.keys(response.tokens).length} tokens from chat response`);
+        } catch (error) {
+          console.error('[API] Token storage failed:', error);
+          throw new Error('Failed to secure chat tokens');
+        }
+      }
+    }
+
+    return response;
+  }
+
+  /**
    * Health check
    */
   async healthCheck(): Promise<HealthCheckResponse> {
@@ -344,7 +407,10 @@ export function getApiClient(): ApiClient {
 
 /**
  * Generate unique processing ID for tracking operations
+ * Re-export from centralized utility for backward compatibility
+ * 
+ * @deprecated Use createProcessingId() from generateProcessingId.ts instead
  */
 export function generateProcessingId(): string {
-  return `proc_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+  return createProcessingId();
 }

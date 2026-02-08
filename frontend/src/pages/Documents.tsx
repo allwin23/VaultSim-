@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { useSession } from '../contexts/SessionContext';
 import { useVault } from '../hooks/useVault';
+import { generateProcessingId } from '../utils/api';
 
 export function Documents() {
   const { session, isSessionValid } = useSession();
@@ -62,7 +63,7 @@ export function Documents() {
       formData.append('file', selectedFile);
 
       // Add processing headers
-      const processingId = `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      const processingId = generateProcessingId();
       
       const response = await fetch('/api/sanitize/pdf', {
         method: 'POST',
@@ -77,19 +78,59 @@ export function Documents() {
         throw new Error(`Upload failed: ${response.statusText}`);
       }
 
-      const data = await response.json();
-
-      // Store tokens in vault
-      if (data.tokens && Object.keys(data.tokens).length > 0) {
-        await vault.storeFromTokenMap(data.tokens);
+      // Handle both JSON and binary responses
+      let data: any;
+      const contentType = response.headers.get('content-type');
+      
+      if (contentType?.includes('application/json')) {
+        // JSON response (for text or error responses)
+        data = await response.json();
+        
+        // Store tokens in vault
+        if (data.tokens && Object.keys(data.tokens).length > 0) {
+          await vault.storeFromTokenMap(data.tokens);
+        }
+      } else if (contentType?.includes('application/pdf')) {
+        // Binary PDF response
+        const blob = await response.blob();
+        const tokens = response.headers.get('X-Tokens');
+        const pages = response.headers.get('X-Pages');
+        const processingTime = response.headers.get('X-Processing-Time');
+        const geminiCalls = response.headers.get('X-Gemini-Calls');
+        
+        // Store tokens from headers if available
+        if (tokens) {
+          try {
+            const tokenMap = JSON.parse(tokens);
+            if (Object.keys(tokenMap).length > 0) {
+              await vault.storeFromTokenMap(tokenMap);
+            }
+            data.tokens = tokenMap;
+          } catch (e) {
+            console.warn('Failed to parse tokens from header:', e);
+          }
+        }
+        
+        data = {
+          filename: selectedFile.name,
+          size: selectedFile.size,
+          type: selectedFile.type,
+          processingId,
+          sanitizedPdf: blob,
+          pages: pages ? parseInt(pages) : undefined,
+          processingTime: processingTime ? parseFloat(processingTime) : undefined,
+          geminiCalls: geminiCalls ? parseInt(geminiCalls) : undefined,
+        };
+      } else {
+        throw new Error(`Unexpected response type: ${contentType}`);
       }
 
       setResult({
-        ...data,
         filename: selectedFile.name,
         size: selectedFile.size,
         type: selectedFile.type,
         processingId,
+        ...data,
       });
 
       setSelectedFile(null);

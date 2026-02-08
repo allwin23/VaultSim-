@@ -28,16 +28,32 @@ class SessionValidatorMiddleware(BaseHTTPMiddleware):
         Returns:
             HTTP response
         """
-        # Only apply session tracking to API routes, except session creation and output retrieval
+        # Only apply session tracking to API routes, except session creation, session status, and output retrieval
         if (
             not request.url.path.startswith("/api/")
             or request.url.path == "/api/auth/session"
+            or request.url.path.startswith("/api/auth/session/")
             or request.url.path.startswith("/api/sanitize/outputs/")
         ):
             return await call_next(request)
 
-        # Extract session ID from header
-        session_id = request.headers.get("session-id")
+        # Extract session ID from header (accept both variations)
+        session_id = request.headers.get("session-id") or request.headers.get(
+            "X-Session-ID"
+        )
+
+        # Also allow requests that have a valid processing ID (for sanitize endpoints)
+        processing_id = request.headers.get("processing-id") or request.headers.get(
+            "X-Processing-ID"
+        )
+
+        # If this is a sanitize endpoint and has processing ID, allow it
+        if (
+            request.url.path.startswith("/api/sanitize/")
+            and processing_id
+            and session_id
+        ):
+            return await call_next(request)
 
         if not session_id:
             # This should be caught by rate limit middleware, but handle gracefully

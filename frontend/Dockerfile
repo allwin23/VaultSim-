@@ -1,5 +1,5 @@
 # Build stage - compile React with Vite
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -25,38 +25,38 @@ COPY postcss.config.js ./
 # Build React app with Vite
 RUN npm run build
 
-# Production stage - serve with Nginx
-FROM nginx:alpine AS production
+# Production stage - serve with Vite preview
+FROM node:20-alpine AS production
 
-# Install additional tools for security
-RUN apk add --no-cache \
-    wget \
-    curl \
-    && rm -rf /var/cache/apk/*
+WORKDIR /app
 
-# nginx user already exists in alpine image, just set permissions
+# Create non-root user for security
+RUN addgroup -g 1001 -S nodejs
+RUN adduser -S nodejs -u 1001
+
+# Install only production dependencies
+COPY package*.json ./
+RUN npm ci --only=production
 
 # Copy built assets from builder
-COPY --from=builder /app/dist /usr/share/nginx/html/
+COPY --from=builder /app/dist ./dist
 
-# Copy nginx configuration with security enhancements
-COPY nginx.conf /etc/nginx/nginx.conf
-
-# Create health check endpoint directory
-RUN mkdir -p /var/www/health
+# Create health check endpoint
+RUN mkdir -p /app/health
+RUN echo 'OK' > /app/health/index.html
 
 # Set proper permissions
-RUN chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /var/log/nginx /var/www/health /var/run
+RUN chown -R nodejs:nodejs /app
 
-# Remove default nginx files for security
-RUN rm -rf /etc/nginx/conf.d/default.conf
+# Switch to non-root user
+USER nodejs
 
 # Expose port
-EXPOSE 80
+EXPOSE 5173
 
-# Security-focused health check (run as root for health check)
+# Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost/health || exit 1
+  CMD wget --quiet --tries=1 --spider http://localhost:5173/ || exit 1
 
-# Start nginx with explicit config (running as nginx user)
-CMD ["nginx", "-g", "daemon off;"]
+# Start Vite preview server
+CMD ["npm", "run", "preview"]

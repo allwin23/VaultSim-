@@ -12,8 +12,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",
-        "http://localhost:5173",
-    ],  # React dev servers
+        "http://localhost:5173",  # React dev servers
+        "http://frontend:80",  # Docker service name
+        "http://frontend",  # Docker internal access
+        "http://localhost",  # Local fallback
+    ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
@@ -33,3 +36,9 @@ app.include_router(auth_router)
 @app.get("/")
 def root():
     return {"status": "API running"}
+
+
+@app.get("/api/health")
+def health_check():
+    """Health check endpoint for frontend monitoring"""
+    return {"status": "healthy", "service": "VaultSim API", "version": "1.0.0"}
