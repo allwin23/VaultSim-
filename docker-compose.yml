@@ -51,7 +51,7 @@ services:
     depends_on:
       - backend
     environment:
-      - VITE_API_URL=http://backend:8000/api
+      - VITE_API_URL=
       - VITE_USE_UUID_PROCESSING_IDS=true
     restart: unless-stopped
     healthcheck:

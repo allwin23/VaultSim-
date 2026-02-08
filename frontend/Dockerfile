@@ -25,38 +25,25 @@ COPY postcss.config.js ./
 # Build React app with Vite
 RUN npm run build
 
-# Production stage - serve with Vite preview
-FROM node:20-alpine AS production
-
-WORKDIR /app
-
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs
-RUN adduser -S nodejs -u 1001
-
-# Install only production dependencies
-COPY package*.json ./
-RUN npm ci --only=production
+# Production stage - serve with nginx
+FROM nginx:alpine AS production
 
 # Copy built assets from builder
-COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Copy nginx configuration
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Create health check endpoint
-RUN mkdir -p /app/health
-RUN echo 'OK' > /app/health/index.html
-
-# Set proper permissions
-RUN chown -R nodejs:nodejs /app
-
-# Switch to non-root user
-USER nodejs
+RUN mkdir -p /usr/share/nginx/html/health
+RUN echo 'OK' > /usr/share/nginx/html/health/index.html
 
 # Expose port
 EXPOSE 5173
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost:5173/ || exit 1
+  CMD wget --quiet --tries=1 --spider http://localhost:5173/health || exit 1
 
-# Start Vite preview server
-CMD ["npm", "run", "preview"]
+# Start nginx
+CMD ["nginx", "-g", "daemon off;"]
