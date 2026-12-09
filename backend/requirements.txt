@@ -8,3 +8,11 @@ python-dotenv
 google-genai
 pymupdf
 python-multipart
+langchain
+langchain-core
+langgraph
+langchain-google-genai
+torch
+cryptography
+httpx
+pytest
