@@ -541,8 +541,8 @@ export class Vault {
    * Prevents injection attacks and malformed tokens
    */
   private isValidTokenFormat(token: string): boolean {
-    // Expected format: TOKEN_[alphanumeric]
-    const tokenRegex = /^TOKEN_[a-zA-Z0-9]+$/;
+    // Expected format: TOKEN_<TYPE>_<HASH> or TOKEN_<alphanumeric>
+    const tokenRegex = /^TOKEN_[a-zA-Z0-9_]+$/;
     return tokenRegex.test(token);
   }
 }
