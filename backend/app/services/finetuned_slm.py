@@ -244,6 +244,7 @@ class FineTunedSLMRunner:
             dropout=cfg["hyperparams"]["dropout"],
         )
         state_dict = torch.load(self.weights_path, map_location="cpu", weights_only=True)
+        torch.set_num_threads(2)
         model.load_state_dict(state_dict)
         model.eval()
         self._config = cfg

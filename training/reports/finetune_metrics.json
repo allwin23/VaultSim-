@@ -1,27 +1,27 @@
 {
-  "duration_sec": 31.7,
-  "parameter_count": 144753,
+  "duration_sec": 29.42,
+  "parameter_count": 147361,
   "splits": {
-    "pretrain": 240,
-    "train": 360,
-    "val": 90,
-    "test_held_out": 120
+    "pretrain": 320,
+    "train": 520,
+    "val": 140,
+    "test_held_out": 180
   },
   "base_model_heldout_test": {
-    "precision_pct": 47.67,
-    "recall_pct": 24.93,
-    "f1_pct": 32.74,
-    "tp": 92,
-    "fp": 101,
-    "fn": 277
+    "precision_pct": 49.21,
+    "recall_pct": 36.59,
+    "f1_pct": 41.98,
+    "tp": 187,
+    "fp": 193,
+    "fn": 324
   },
   "finetuned_model_heldout_test": {
-    "precision_pct": 100.0,
-    "recall_pct": 100.0,
-    "f1_pct": 100.0,
-    "tp": 369,
-    "fp": 0,
-    "fn": 0
+    "precision_pct": 98.62,
+    "recall_pct": 97.85,
+    "f1_pct": 98.23,
+    "tp": 500,
+    "fp": 7,
+    "fn": 11
   },
   "weights_path": "backend/app/models_weights/finetuned_pii_slm.pt",
   "config_path": "backend/app/models_weights/finetuned_pii_config.json"

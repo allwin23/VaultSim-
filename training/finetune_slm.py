@@ -204,6 +204,7 @@ def _train_epochs(
 
 
 def run_training_pipeline() -> Dict[str, Any]:
+    torch.set_num_threads(2)
     torch.manual_seed(42)
     start_time = time.perf_counter()
 
