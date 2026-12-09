@@ -30,9 +30,10 @@ interface DetokenizationResult {
 }
 
 class Detokenizer {
-  // Token pattern: TOKEN_[identifier]
-  private readonly tokenPattern = /TOKEN_[a-zA-Z0-9]+/g;
-  private readonly singleTokenPattern = /^TOKEN_[a-zA-Z0-9]+$/;
+  // Token pattern: TOKEN_<TYPE>_<HASH> or TOKEN_<identifier>
+  private readonly tokenPattern = /TOKEN_[a-zA-Z0-9_]+/g;
+  private readonly hasTokenPattern = /TOKEN_[a-zA-Z0-9_]+/;
+  private readonly singleTokenPattern = /^TOKEN_[a-zA-Z0-9_]+$/;
 
   /**
    * Detect if text contains any tokens
@@ -42,7 +43,7 @@ class Detokenizer {
    * @returns True if tokens present
    */
   hasTokens(text: string): boolean {
-    return this.tokenPattern.test(text);
+    return this.hasTokenPattern.test(text);
   }
 
   /**
@@ -91,13 +92,13 @@ class Detokenizer {
       // SECURITY: Retrieve values for all tokens
       const values = await vault.retrieveBatch(tokens);
 
-      // Replace tokens with values
+      // Replace tokens (including optional surrounding brackets) with decrypted values
       let processed = text;
       for (const token of tokens) {
         const value = values[token];
         if (value) {
           // SECURITY: Use literal replacement to prevent regex attacks
-          processed = processed.split(token).join(value);
+          processed = processed.split(`[${token}]`).join(value).split(token).join(value);
         }
         // Missing tokens left as-is (safe fallback)
       }
@@ -141,8 +142,10 @@ class Detokenizer {
   ): Promise<{ processed: string; buffer: string }> {
     const combined = buffer + chunk;
 
-    // Find last complete token
-    const lastTokenMatch = combined.lastIndexOf('}');
+    // Find last complete token boundary (closing bracket or whitespace)
+    const lastBracket = combined.lastIndexOf(']');
+    const lastSpace = combined.lastIndexOf(' ');
+    const lastTokenMatch = Math.max(lastBracket, lastSpace);
     if (lastTokenMatch === -1) {
       // No complete token yet, buffer all
       return { processed: '', buffer: combined };
@@ -194,7 +197,7 @@ class Detokenizer {
       for (const token of tokensFound) {
         if (values[token]) {
           tokensDetokenized.push(token);
-          processed = processed.split(token).join(values[token]);
+          processed = processed.split(`[${token}]`).join(values[token]).split(token).join(values[token]);
         } else {
           tokensMissing.push(token);
         }
