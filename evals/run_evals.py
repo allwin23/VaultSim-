@@ -430,6 +430,17 @@ def _render_markdown_report(report: Dict[str, Any]) -> str:
         lines.append(
             f"| `{label}` | {stats['precision']}% | {stats['recall']}% | {stats['f1']}% | {stats['support']} |"
         )
+
+    mismatches = [s for s in report["samples"] if not s["classification_ok"] or not s["parse_ok"] or s["leaks_detected"] > 0]
+    lines.extend(["", "## Error Analysis", ""])
+    if not mismatches:
+        lines.append("- No classification, parsing, or leakage errors observed across the 25 evaluation samples.")
+    else:
+        for item in mismatches:
+            lines.append(
+                f"- `{item['id']}` ({item['filename']}): expected `{item['expected_doc_type']}`, "
+                f"predicted `{item['predicted_doc_type']}`, parse_ok={item['parse_ok']}, leaks={item['leaks_detected']}"
+            )
     lines.append("")
     return "\n".join(lines)
 

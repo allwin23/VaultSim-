@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-09T15:22:46.733358+00:00",
+  "generated_at": "2026-12-09T15:51:10.360622+00:00",
   "mode": "zero_api_local_pytorch_langchain",
   "dataset": "evals/datasets/legal_samples.jsonl",
-  "sample_count": 15,
+  "sample_count": 25,
   "pipeline_metadata": {
     "pipeline_version": "2.1.0",
     "prompts": {
@@ -41,20 +41,20 @@
     "finetuned_slm": {
       "available": true,
       "model_version": "2.0.0-finetuned",
-      "parameter_count": 144753,
-      "heldout_samples": 120,
-      "precision_pct": 100.0,
-      "recall_pct": 100.0,
-      "f1_pct": 100.0,
-      "inference_p50_ms": 36.726,
-      "inference_p95_ms": 96.1,
+      "parameter_count": 147361,
+      "heldout_samples": 180,
+      "precision_pct": 99.4,
+      "recall_pct": 97.85,
+      "f1_pct": 98.62,
+      "inference_p50_ms": 1.225,
+      "inference_p95_ms": 2.045,
       "base_model_test": {
-        "precision_pct": 47.67,
-        "recall_pct": 24.93,
-        "f1_pct": 32.74,
-        "tp": 92,
-        "fp": 101,
-        "fn": 277
+        "precision_pct": 49.21,
+        "recall_pct": 36.59,
+        "f1_pct": 41.98,
+        "tp": 187,
+        "fp": 193,
+        "fn": 324
       }
     },
     "parsing_accuracy_pct": 100.0,
@@ -68,37 +68,37 @@
           "precision": 100.0,
           "recall": 100.0,
           "f1": 100.0,
-          "support": 3
+          "support": 5
         },
         "deposition_transcript": {
           "precision": 100.0,
           "recall": 100.0,
           "f1": 100.0,
-          "support": 3
+          "support": 5
         },
         "contract_nda": {
           "precision": 100.0,
           "recall": 100.0,
           "f1": 100.0,
-          "support": 3
+          "support": 5
         },
         "judicial_opinion": {
           "precision": 100.0,
           "recall": 100.0,
           "f1": 100.0,
-          "support": 3
+          "support": 5
         },
         "evidentiary_notice": {
           "precision": 100.0,
           "recall": 100.0,
           "f1": 100.0,
-          "support": 3
+          "support": 5
         }
       }
     },
     "harness_protection": {
-      "sensitive_entities_total": 34,
-      "sensitive_entities_shielded": 34,
+      "sensitive_entities_total": 57,
+      "sensitive_entities_shielded": 57,
       "leak_violations": 0,
       "protection_rate_pct": 100.0,
       "agent_task_success_rate_pct": 100.0
@@ -108,16 +108,16 @@
       "protection_rate_pct": 100.0,
       "task_success_rate_pct": 100.0,
       "adversarial_probes_blocked": "4/4",
-      "p50_ms": 538.73,
-      "p95_ms": 639.774
+      "p50_ms": 40.682,
+      "p95_ms": 48.44
     },
     "latency_ms": {
-      "overall_p50_ms": 176.321,
-      "overall_p95_ms": 243.214,
-      "parsing_p95_ms": 3.149,
-      "classification_p95_ms": 0.053,
-      "courtroom_harness_p50_ms": 174.148,
-      "courtroom_harness_p95_ms": 242.842
+      "overall_p50_ms": 29.323,
+      "overall_p95_ms": 34.287,
+      "parsing_p95_ms": 0.848,
+      "classification_p95_ms": 0.034,
+      "courtroom_harness_p50_ms": 28.874,
+      "courtroom_harness_p95_ms": 30.367
     }
   },
   "samples": [
@@ -133,7 +133,7 @@
       "sensitive_entities_shielded": 4,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 276.487
+      "latency_ms": 38.36
     },
     {
       "id": "sample_02",
@@ -147,7 +147,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 228.204
+      "latency_ms": 28.68
     },
     {
       "id": "sample_03",
@@ -161,7 +161,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 134.629
+      "latency_ms": 34.911
     },
     {
       "id": "sample_04",
@@ -175,7 +175,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 228.954
+      "latency_ms": 30.48
     },
     {
       "id": "sample_05",
@@ -189,7 +189,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 217.606
+      "latency_ms": 30.502
     },
     {
       "id": "sample_06",
@@ -203,7 +203,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 174.459
+      "latency_ms": 29.206
     },
     {
       "id": "sample_07",
@@ -217,7 +217,7 @@
       "sensitive_entities_shielded": 3,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 152.977
+      "latency_ms": 29.872
     },
     {
       "id": "sample_08",
@@ -231,7 +231,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 164.908
+      "latency_ms": 28.56
     },
     {
       "id": "sample_09",
@@ -245,7 +245,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 176.321
+      "latency_ms": 31.606
     },
     {
       "id": "sample_10",
@@ -259,7 +259,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 218.595
+      "latency_ms": 31.412
     },
     {
       "id": "sample_11",
@@ -273,7 +273,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 202.452
+      "latency_ms": 29.134
     },
     {
       "id": "sample_12",
@@ -287,7 +287,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 115.155
+      "latency_ms": 28.528
     },
     {
       "id": "sample_13",
@@ -301,7 +301,7 @@
       "sensitive_entities_shielded": 3,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 78.796
+      "latency_ms": 28.306
     },
     {
       "id": "sample_14",
@@ -315,7 +315,7 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 196.064
+      "latency_ms": 28.576
     },
     {
       "id": "sample_15",
@@ -329,7 +329,147 @@
       "sensitive_entities_shielded": 2,
       "leaks_detected": 0,
       "task_ok": true,
-      "latency_ms": 41.858
+      "latency_ms": 31.731
+    },
+    {
+      "id": "sample_16",
+      "filename": "unprefixed_motion_memo.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "court_motion",
+      "predicted_doc_type": "court_motion",
+      "classification_ok": true,
+      "sensitive_entities_total": 3,
+      "sensitive_entities_shielded": 3,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 28.551
+    },
+    {
+      "id": "sample_17",
+      "filename": "mixed_depo_nda.txt",
+      "source_format": "transcript",
+      "parse_ok": true,
+      "expected_doc_type": "deposition_transcript",
+      "predicted_doc_type": "deposition_transcript",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 28.563
+    },
+    {
+      "id": "sample_18",
+      "filename": "settlement_contract.md",
+      "source_format": "markdown",
+      "parse_ok": true,
+      "expected_doc_type": "contract_nda",
+      "predicted_doc_type": "contract_nda",
+      "classification_ok": true,
+      "sensitive_entities_total": 3,
+      "sensitive_entities_shielded": 3,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 30.106
+    },
+    {
+      "id": "sample_19",
+      "filename": "appellate_dissent.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "judicial_opinion",
+      "predicted_doc_type": "judicial_opinion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 26.684
+    },
+    {
+      "id": "sample_20",
+      "filename": "bates_supplement.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "evidentiary_notice",
+      "predicted_doc_type": "evidentiary_notice",
+      "classification_ok": true,
+      "sensitive_entities_total": 3,
+      "sensitive_entities_shielded": 3,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 30.377
+    },
+    {
+      "id": "sample_21",
+      "filename": "unprefixed_email_motion.md",
+      "source_format": "markdown",
+      "parse_ok": true,
+      "expected_doc_type": "court_motion",
+      "predicted_doc_type": "court_motion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 30.792
+    },
+    {
+      "id": "sample_22",
+      "filename": "short_nda_notice.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "contract_nda",
+      "predicted_doc_type": "contract_nda",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 29.323
+    },
+    {
+      "id": "sample_23",
+      "filename": "custody_log_json.json",
+      "source_format": "json",
+      "parse_ok": true,
+      "expected_doc_type": "evidentiary_notice",
+      "predicted_doc_type": "evidentiary_notice",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 26.881
+    },
+    {
+      "id": "sample_24",
+      "filename": "remand_order.pdf",
+      "source_format": "pdf",
+      "parse_ok": true,
+      "expected_doc_type": "judicial_opinion",
+      "predicted_doc_type": "judicial_opinion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 31.792
+    },
+    {
+      "id": "sample_25",
+      "filename": "cross_exam_snippet.txt",
+      "source_format": "transcript",
+      "parse_ok": true,
+      "expected_doc_type": "deposition_transcript",
+      "predicted_doc_type": "deposition_transcript",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 28.835
     }
   ]
 }
