@@ -31,6 +31,8 @@ class SessionValidatorMiddleware(BaseHTTPMiddleware):
         # Only apply session tracking to API routes, except session creation, session status, and output retrieval
         if (
             not request.url.path.startswith("/api/")
+            or request.url.path == "/api/health"
+            or request.url.path == "/api/metrics"
             or request.url.path == "/api/auth/session"
             or request.url.path.startswith("/api/auth/session/")
             or request.url.path.startswith("/api/sanitize/outputs/")
