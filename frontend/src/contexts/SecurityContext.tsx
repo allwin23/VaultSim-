@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+/* eslint-disable react-refresh/only-export-components */
+import { createContext, useCallback, useContext, useState, useEffect, ReactNode } from 'react';
 
 interface SecurityEvent {
   id: string;
@@ -26,10 +27,10 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [isSecure, setIsSecure] = useState(true);
 
-  const addSecurityEvent = (event: Omit<SecurityEvent, 'id' | 'timestamp'>) => {
+  const addSecurityEvent = useCallback((event: Omit<SecurityEvent, 'id' | 'timestamp'>) => {
     const securityEvent: SecurityEvent = {
       ...event,
-      id: `evt_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+      id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
       timestamp: new Date(),
     };
 
@@ -42,7 +43,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
     // Log security events (in production, send to security service)
     console.warn('Security Event:', securityEvent);
-  };
+  }, []);
 
   const clearEvents = () => {
     setEvents([]);
