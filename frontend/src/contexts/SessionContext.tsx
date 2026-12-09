@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+/* eslint-disable react-refresh/only-export-components */
+import { createContext, useCallback, useContext, useState, useEffect, ReactNode } from 'react';
 import { useVault } from '../hooks/useVault';
 import { useSecurity } from './SecurityContext';
 import { InputValidator } from '../utils/validation';
@@ -49,23 +50,24 @@ export function SessionProvider({ children }: SessionProviderProps) {
     }));
   };
 
-  const extendSession = () => {
-    if (!session.isActive || !session.startTime) return;
-    
-    const newExpiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes from now
-    setSessionState(prev => ({
-      ...prev,
-      expiresAt: newExpiresAt,
-      lastActivity: new Date(),
-    }));
-  };
+  const extendSession = useCallback(() => {
+    setSessionState(prev => {
+      if (!prev.isActive || !prev.startTime) return prev;
+      const newExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+      return {
+        ...prev,
+        expiresAt: newExpiresAt,
+        lastActivity: new Date(),
+      };
+    });
+  }, []);
 
-  const getTimeRemaining = () => {
+  const getTimeRemaining = useCallback(() => {
     if (!session.expiresAt) return 0;
     return Math.max(0, session.expiresAt.getTime() - Date.now());
-  };
+  }, [session.expiresAt]);
 
-  const clearSession = async () => {
+  const clearSession = useCallback(async () => {
     try {
       if (vaultReady && vault) {
         await vault.wipe();
@@ -77,7 +79,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
         message: `Vault wipe failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       });
     }
-    
+
     setSessionState({
       id: null,
       challenge: null,
@@ -86,7 +88,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       startTime: null,
       expiresAt: null,
     });
-  };
+  }, [vaultReady, vault, addSecurityEvent]);
 
   const initializeSession = async (sessionId: string, challenge: string) => {
     try {
@@ -139,29 +141,28 @@ export function SessionProvider({ children }: SessionProviderProps) {
     }
   };
 
-  const isSessionValid = () => {
+  const isSessionValid = useCallback(() => {
     if (!session.id || !session.isActive || !session.lastActivity || !session.expiresAt) {
       return false;
     }
-    
-    // Check if session has expired
+
     const now = new Date().getTime();
     const expiresAt = session.expiresAt.getTime();
-    
+
     if (now >= expiresAt) {
       addSecurityEvent({
         type: 'session_timeout',
         message: 'Session expired due to timeout',
-        details: { 
+        details: {
           sessionId: session.id.substring(0, 8) + '...',
           expiredAt: session.expiresAt.toISOString(),
         },
       });
       return false;
     }
-    
+
     return true;
-  };
+  }, [session.id, session.isActive, session.lastActivity, session.expiresAt, addSecurityEvent]);
 
   // Check session validity periodically and handle expiration
   useEffect(() => {
@@ -189,7 +190,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
         window.removeEventListener(event, handleActivity);
       });
     };
-  }, [session, isSessionValid]);
+  }, [session.isActive, isSessionValid, clearSession, extendSession]);
 
   // Warning before session expiration
   useEffect(() => {
@@ -212,7 +213,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     const warningInterval = setInterval(checkExpiration, 60000); // Check every minute
     
     return () => clearInterval(warningInterval);
-  }, [session.expiresAt, session.isActive]);
+  }, [session.expiresAt, session.isActive, getTimeRemaining, clearSession]);
 
   const value: SessionContextType = {
     session,
