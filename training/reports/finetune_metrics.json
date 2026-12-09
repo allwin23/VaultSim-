@@ -1,0 +1,28 @@
+{
+  "duration_sec": 31.7,
+  "parameter_count": 144753,
+  "splits": {
+    "pretrain": 240,
+    "train": 360,
+    "val": 90,
+    "test_held_out": 120
+  },
+  "base_model_heldout_test": {
+    "precision_pct": 47.67,
+    "recall_pct": 24.93,
+    "f1_pct": 32.74,
+    "tp": 92,
+    "fp": 101,
+    "fn": 277
+  },
+  "finetuned_model_heldout_test": {
+    "precision_pct": 100.0,
+    "recall_pct": 100.0,
+    "f1_pct": 100.0,
+    "tp": 369,
+    "fp": 0,
+    "fn": 0
+  },
+  "weights_path": "backend/app/models_weights/finetuned_pii_slm.pt",
+  "config_path": "backend/app/models_weights/finetuned_pii_config.json"
+}
