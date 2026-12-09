@@ -1,5 +1,5 @@
 import redis.asyncio as redis
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from app.core.config import settings
 
@@ -21,7 +21,7 @@ class SessionTracker:
             Dict with session data
         """
         key = f"session:{session_id}"
-        current_time = datetime.utcnow().isoformat()
+        current_time = datetime.now(timezone.utc).isoformat()
 
         # Check if session exists
         exists = await self.redis.exists(key)
@@ -164,7 +164,7 @@ class SessionTracker:
             Number of expired sessions found (for monitoring)
         """
         # This is mainly for monitoring - TTL handles automatic cleanup
-        current_time = datetime.utcnow().timestamp()
+        current_time = datetime.now(timezone.utc).timestamp()
 
         # Find all session keys
         pattern = "session:*"
