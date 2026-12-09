@@ -1,25 +1,18 @@
-# import modal
-# from app.core.config import settings
-# import time
+"""Optional remote Modal worker client (superseded by local fine-tuned PyTorch SLM)."""
 
-# class ModalClient:
-#     def __init__(self):
-#         self.function = modal.Function.lookup(
-#             settings.MODAL_FUNCTION_NAME,
-#             environment_name="main"
-#         )
-    
-#     async def sanitize_document(self, pdf_base64: str, session_id: str) -> dict:
-#         """
-#         Call Modal serverless function for sanitization
-#         """
-#         start_time = time.time()
-        
-#         result = self.function.remote(pdf_base64, session_id)
-        
-#         processing_time_ms = int((time.time() - start_time) * 1000)
-#         result['processing_time_ms'] = processing_time_ms
-        
-#         return result
+from typing import Dict
 
-# modal_client = ModalClient()
+from app.services.slm_sanitizer import CompactSLMSanitizer
+
+
+class ModalClient:
+    """Routes sanitization locally when Modal remote workers are disabled."""
+
+    async def sanitize_document(self, text: str, session_id: str) -> Dict:
+        result = CompactSLMSanitizer(use_finetuned_model=True).sanitize(
+            text, session_id=session_id, use_llm=False
+        )
+        return result.to_dict()
+
+
+modal_client = ModalClient()
