@@ -211,6 +211,10 @@ tests/data/
 *.test.txt
 test_*
 *_test.*
+!tests/
+!tests/*.py
+!training/data/
+!training/data/*.jsonl
 
 # PDF files (except in documentation)
 *.pdf
@@ -222,8 +226,18 @@ test_*
 infrastructure/modal/__pycache__/
 *.image_id
 
-# Model Weights (If you download models locally for testing)
+# Environments & local runtime artifacts
+.venv/
+node_modules/
+frontend/dist/
+vaultsim_local.db
 models/
+!backend/app/models/
+!backend/app/models/*.py
+!backend/app/models_weights/
+!backend/app/models_weights/*
+__pycache__/
+*.py[cod]
 .ollama/
 
 # Cache directories
