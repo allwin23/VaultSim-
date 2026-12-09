@@ -2,6 +2,37 @@ import { useState, useRef } from 'react';
 import { useSession } from '../contexts/SessionContext';
 import { useVault } from '../hooks/useVault';
 import { generateProcessingId } from '../utils/api';
+import type {
+  ClassificationSummary,
+  LeakScanSummary,
+  ParsedDocumentMetadata,
+} from '../utils/types';
+
+interface DocumentResultState {
+  filename: string;
+  size: number;
+  type: string;
+  processingId: string;
+  tokens?: Record<string, string>;
+  sanitized_text?: string;
+  sanitizedPdf?: Blob;
+  pages?: number;
+  processing_time_sec?: number;
+  gemini_calls?: number;
+  parsed?: ParsedDocumentMetadata;
+  classification?: ClassificationSummary;
+  leak_scan?: LeakScanSummary;
+  pipeline_version?: string;
+}
+
+function safeJsonHeader<T>(raw: string | null): T | undefined {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return undefined;
+  }
+}
 
 export function Documents() {
   const { session, isSessionValid } = useSession();
@@ -10,7 +41,7 @@ export function Documents() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [processing, setProcessing] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<DocumentResultState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!session.isActive || !isSessionValid()) {
@@ -19,7 +50,7 @@ export function Documents() {
         <h2 className="text-2xl font-bold text-gray-900 mb-4">Authentication Required</h2>
         <p className="text-gray-600 mb-8">Please start a session to access document processing.</p>
         <button
-          onClick={() => window.location.href = '/test'}
+          onClick={() => (window.location.href = '/test')}
           className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
         >
           Start Session
@@ -30,23 +61,31 @@ export function Documents() {
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file) {
-      // Validate file type
-      if (!file.type.includes('pdf') && !file.type.includes('text')) {
-        setError('Only PDF and text files are supported');
-        return;
-      }
+    if (!file) return;
 
-      // Validate file size (10MB limit)
-      if (file.size > 10 * 1024 * 1024) {
-        setError('File size must be less than 10MB');
-        return;
-      }
+    const lower = file.name.toLowerCase();
+    const validExt =
+      lower.endsWith('.pdf') ||
+      lower.endsWith('.txt') ||
+      lower.endsWith('.md') ||
+      lower.endsWith('.json') ||
+      file.type.includes('pdf') ||
+      file.type.includes('text') ||
+      file.type.includes('json');
 
-      setSelectedFile(file);
-      setError(null);
-      setResult(null);
+    if (!validExt) {
+      setError('Supported formats: PDF, TXT, Markdown (.md), and JSON');
+      return;
     }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setError('File size must be less than 10MB');
+      return;
+    }
+
+    setSelectedFile(file);
+    setError(null);
+    setResult(null);
   };
 
   const handleUpload = async () => {
@@ -62,9 +101,7 @@ export function Documents() {
       const formData = new FormData();
       formData.append('file', selectedFile);
 
-      // Add processing headers
       const processingId = generateProcessingId();
-      
       const response = await fetch('/api/sanitize/pdf', {
         method: 'POST',
         body: formData,
@@ -75,69 +112,60 @@ export function Documents() {
       });
 
       if (!response.ok) {
-        throw new Error(`Upload failed: ${response.statusText}`);
+        throw new Error(`Upload failed (${response.status}): ${response.statusText}`);
       }
 
-      // Handle both JSON and binary responses
-      let data: any;
-      const contentType = response.headers.get('content-type');
-      
-      if (contentType?.includes('application/json')) {
-        // JSON response (for text or error responses)
-        data = await response.json();
-        
-        // Store tokens in vault
-        if (data.tokens && Object.keys(data.tokens).length > 0) {
-          await vault.storeFromTokenMap(data.tokens);
+      const contentType = response.headers.get('content-type') || '';
+
+      if (contentType.includes('application/json')) {
+        const jsonData = await response.json();
+        if (jsonData.tokens && Object.keys(jsonData.tokens).length > 0) {
+          await vault.storeFromTokenMap(jsonData.tokens);
         }
-      } else if (contentType?.includes('application/pdf')) {
-        // Binary PDF response
-        const blob = await response.blob();
-        const tokens = response.headers.get('X-Tokens');
-        const pages = response.headers.get('X-Pages');
-        const processingTime = response.headers.get('X-Processing-Time');
-        const geminiCalls = response.headers.get('X-Gemini-Calls');
-        
-        // Store tokens from headers if available
-        if (tokens) {
-          try {
-            const tokenMap = JSON.parse(tokens);
-            if (Object.keys(tokenMap).length > 0) {
-              await vault.storeFromTokenMap(tokenMap);
-            }
-            data.tokens = tokenMap;
-          } catch (e) {
-            console.warn('Failed to parse tokens from header:', e);
-          }
-        }
-        
-        data = {
+
+        setResult({
           filename: selectedFile.name,
           size: selectedFile.size,
-          type: selectedFile.type,
+          type: selectedFile.type || 'text/plain',
           processingId,
+          ...jsonData,
+        });
+      } else if (contentType.includes('application/pdf')) {
+        const blob = await response.blob();
+        const tokenMap = safeJsonHeader<Record<string, string>>(response.headers.get('X-Tokens')) || {};
+        if (Object.keys(tokenMap).length > 0) {
+          await vault.storeFromTokenMap(tokenMap);
+        }
+
+        const pagesHeader = response.headers.get('X-Pages');
+        const timeHeader = response.headers.get('X-Processing-Time');
+        const geminiCallsHeader = response.headers.get('X-Gemini-Calls');
+
+        setResult({
+          filename: selectedFile.name,
+          size: selectedFile.size,
+          type: selectedFile.type || 'application/pdf',
+          processingId,
+          tokens: tokenMap,
           sanitizedPdf: blob,
-          pages: pages ? parseInt(pages) : undefined,
-          processingTime: processingTime ? parseFloat(processingTime) : undefined,
-          geminiCalls: geminiCalls ? parseInt(geminiCalls) : undefined,
-        };
+          pages: pagesHeader ? parseInt(pagesHeader, 10) : undefined,
+          processing_time_sec: timeHeader ? parseFloat(timeHeader) : undefined,
+          gemini_calls: geminiCallsHeader ? parseInt(geminiCallsHeader, 10) : 0,
+          classification: safeJsonHeader<ClassificationSummary>(
+            response.headers.get('X-Classification')
+          ),
+          parsed: safeJsonHeader<ParsedDocumentMetadata>(response.headers.get('X-Parsed-Meta')),
+          leak_scan: safeJsonHeader<LeakScanSummary>(response.headers.get('X-Leak-Scan')),
+          pipeline_version: response.headers.get('X-Pipeline-Version') || undefined,
+        });
       } else {
         throw new Error(`Unexpected response type: ${contentType}`);
       }
-
-      setResult({
-        filename: selectedFile.name,
-        size: selectedFile.size,
-        type: selectedFile.type,
-        processingId,
-        ...data,
-      });
 
       setSelectedFile(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
-
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -150,7 +178,7 @@ export function Documents() {
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
   };
 
   return (
@@ -158,38 +186,36 @@ export function Documents() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900">Document Processing</h1>
         <p className="mt-2 text-gray-600">
-          Upload and sanitize documents with automatic tokenization
+          Multi-style legal parsing, classification, and encrypted harness tokenization
         </p>
       </div>
 
       {/* Upload Section */}
       <div className="bg-white p-6 rounded-lg shadow mb-8">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">Upload Document</h2>
-        
+        <h2 className="text-xl font-bold text-gray-900 mb-4">Upload Legal Document</h2>
+
         <div className="space-y-4">
-          {/* File Input */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Select File (PDF or Text, max 10MB)
+              Select File (PDF, TXT, Markdown, or JSON, max 10MB)
             </label>
             <input
               ref={fileInputRef}
               type="file"
               onChange={handleFileSelect}
-              accept=".pdf,.txt,.text"
+              accept=".pdf,.txt,.text,.md,.json"
               className="block w-full text-sm text-gray-900 border border-gray-300 rounded-lg cursor-pointer bg-gray-50 focus:outline-none focus:border-blue-500"
               disabled={processing}
             />
           </div>
 
-          {/* Selected File Info */}
           {selectedFile && (
             <div className="p-4 bg-gray-50 rounded-lg">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-medium text-gray-900">{selectedFile.name}</p>
                   <p className="text-sm text-gray-500">
-                    {formatFileSize(selectedFile.size)} • {selectedFile.type}
+                    {formatFileSize(selectedFile.size)} • {selectedFile.type || 'document'}
                   </p>
                 </div>
                 <button
@@ -206,14 +232,12 @@ export function Documents() {
             </div>
           )}
 
-          {/* Error Display */}
           {error && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-red-700">{error}</p>
+              <p className="text-red-700 text-sm">{error}</p>
             </div>
           )}
 
-          {/* Upload Button */}
           <button
             onClick={handleUpload}
             disabled={!selectedFile || processing || !vaultReady}
@@ -222,7 +246,7 @@ export function Documents() {
             {processing ? (
               <div className="flex items-center justify-center">
                 <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                Processing...
+                Parsing, Classifying & Shielding...
               </div>
             ) : (
               'Upload & Process'
@@ -233,58 +257,124 @@ export function Documents() {
 
       {/* Results Section */}
       {result && (
-        <div className="bg-white p-6 rounded-lg shadow mb-8">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Processing Results</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* File Info */}
-            <div>
-              <h3 className="text-lg font-medium text-gray-900 mb-3">File Information</h3>
-              <div className="space-y-2 text-sm">
+        <div className="bg-white p-6 rounded-lg shadow mb-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold text-gray-900">Processing & Observability Results</h2>
+            {result.leak_scan && (
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                  result.leak_scan.protected
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-red-100 text-red-800'
+                }`}
+              >
+                {result.leak_scan.protected
+                  ? `Harness Protected (${result.leak_scan.protection_rate_pct}%)`
+                  : `Leak Warning (${result.leak_scan.leak_count} detected)`}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* File & Runtime Info */}
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+                Runtime & File
+              </h3>
+              <div className="space-y-1.5 text-sm">
                 <div><span className="font-medium">Name:</span> {result.filename}</div>
                 <div><span className="font-medium">Size:</span> {formatFileSize(result.size)}</div>
-                <div><span className="font-medium">Type:</span> {result.type}</div>
-                <div><span className="font-medium">Processing ID:</span> {result.processingId}</div>
+                <div><span className="font-medium">Pages:</span> {result.pages ?? 'N/A'}</div>
+                <div>
+                  <span className="font-medium">Latency:</span>{' '}
+                  {result.processing_time_sec !== undefined ? `${result.processing_time_sec}s` : 'N/A'}
+                </div>
+                <div>
+                  <span className="font-medium">Pipeline:</span>{' '}
+                  {result.pipeline_version || '2.1.0'}
+                </div>
               </div>
             </div>
 
-            {/* Processing Stats */}
-            <div>
-              <h3 className="text-lg font-medium text-gray-900 mb-3">Processing Statistics</h3>
-              <div className="space-y-2 text-sm">
-                <div><span className="font-medium">Pages:</span> {result.pages || 'N/A'}</div>
-                <div><span className="font-medium">Tokens Found:</span> {Object.keys(result.tokens || {}).length}</div>
-                <div><span className="font-medium">Processing Time:</span> {result.processing_time_sec}s</div>
-                <div><span className="font-medium">Gemini Calls:</span> {result.gemini_calls || 0}</div>
-              </div>
+            {/* Parsed Structure */}
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+                Parsed Document
+              </h3>
+              {result.parsed ? (
+                <div className="space-y-1.5 text-sm">
+                  <div><span className="font-medium">Format:</span> {result.parsed.source_format}</div>
+                  <div><span className="font-medium">Style:</span> {result.parsed.detected_style}</div>
+                  <div>
+                    <span className="font-medium">Case No:</span>{' '}
+                    {result.parsed.metadata?.case_number || 'None detected'}
+                  </div>
+                  <div>
+                    <span className="font-medium">Sections:</span>{' '}
+                    {result.parsed.metadata?.section_count ?? result.parsed.sections?.length ?? 0}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500">No parser metadata returned.</p>
+              )}
+            </div>
+
+            {/* Legal Text Classification */}
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+                Legal Classification
+              </h3>
+              {result.classification ? (
+                <div className="space-y-1.5 text-sm">
+                  <div>
+                    <span className="font-medium">Class:</span>{' '}
+                    <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-medium">
+                      {result.classification.label}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-medium">Confidence:</span>{' '}
+                    {(result.classification.confidence * 100).toFixed(1)}%
+                  </div>
+                  <div>
+                    <span className="font-medium">Sensitivity:</span>{' '}
+                    {result.classification.sensitivity_tier}
+                  </div>
+                  <div>
+                    <span className="font-medium">Tokens Shielded:</span>{' '}
+                    {Object.keys(result.tokens || {}).length}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500">No classification metadata returned.</p>
+              )}
             </div>
           </div>
 
-          {/* Tokens Stored */}
-          {result.tokens && Object.keys(result.tokens).length > 0 && (
-            <div className="mt-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-3">Tokens Secured in Vault</h3>
-              <div className="p-3 bg-green-50 border border-green-200 rounded-md">
-                <p className="text-green-700 text-sm">
-                  ✅ {Object.keys(result.tokens).length} tokens have been securely stored in your vault
-                </p>
-              </div>
+          {result.sanitized_text && (
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 mb-2">
+                Tokenized Preview (Sensitive Content Shielded)
+              </h3>
+              <pre className="p-4 bg-gray-900 text-green-300 rounded-md text-xs overflow-x-auto whitespace-pre-wrap">
+                {result.sanitized_text}
+              </pre>
             </div>
           )}
 
-          {/* Download Sanitized */}
-          {result.pdf_bytes && (
-            <div className="mt-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-3">Download Sanitized Document</h3>
+          {result.tokens && Object.keys(result.tokens).length > 0 && (
+            <div className="p-3 bg-green-50 border border-green-200 rounded-md">
+              <p className="text-green-700 text-sm">
+                {Object.keys(result.tokens).length} sensitive entity tokens were isolated and stored in your encrypted client vault.
+              </p>
+            </div>
+          )}
+
+          {result.sanitizedPdf && (
+            <div>
               <button
                 onClick={() => {
-                  const binaryString = atob(result.pdf_bytes);
-                  const bytes = new Uint8Array(binaryString.length);
-                  for (let i = 0; i < binaryString.length; i++) {
-                    bytes[i] = binaryString.charCodeAt(i);
-                  }
-                  const blob = new Blob([bytes], { type: 'application/pdf' });
-                  const url = URL.createObjectURL(blob);
+                  const url = URL.createObjectURL(result.sanitizedPdf!);
                   const a = document.createElement('a');
                   a.href = url;
                   a.download = `sanitized_${result.filename}`;
@@ -299,19 +389,6 @@ export function Documents() {
           )}
         </div>
       )}
-
-      {/* Instructions */}
-      <div className="bg-blue-50 p-6 rounded-lg">
-        <h2 className="text-lg font-bold text-blue-900 mb-3">How It Works</h2>
-        <ol className="list-decimal list-inside space-y-2 text-blue-800">
-          <li>Upload a PDF or text file containing sensitive information</li>
-          <li>Our AI system detects and redacts personally identifiable information (PII)</li>
-          <li>Detected PII is replaced with secure tokens (TOKEN_ABC123)</li>
-          <li>Tokens are immediately stored in your encrypted client vault</li>
-          <li>Download the sanitized document with tokens replacing sensitive data</li>
-          <li>Your vault can later detokenize the document for viewing</li>
-        </ol>
-      </div>
     </div>
   );
 }
