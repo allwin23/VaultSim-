@@ -16,6 +16,13 @@
 
 import { getVault } from '../utils/Vault';
 import { createProcessingId } from './generateProcessingId';
+import type {
+  AgentTraceEntry,
+  ClassificationSummary,
+  HarnessProtectionStatus,
+  ParsedDocumentMetadata,
+  PipelineMetricsResponse,
+} from './types';
 
 // ============ Type Definitions ============
 
@@ -69,14 +76,33 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   response: string;
+  sanitized_response?: string;
+  verdict?: string;
   tokens: Record<string, string>;
   engine: string;
+  agent_trace?: AgentTraceEntry[];
+  documents?: Array<{
+    file_id: string;
+    filename: string;
+    source_format: string;
+    detected_style: string;
+    classification: ClassificationSummary;
+    token_count: number;
+  }>;
+  protection?: HarnessProtectionStatus;
+  latency_ms?: number;
+  used_fallback?: boolean;
 }
 
 export interface HealthCheckResponse {
-  status: 'ok' | 'degraded' | 'error';
-  timestamp: string;
+  status: 'ok' | 'healthy' | 'degraded' | 'error';
+  service?: string;
+  version?: string;
+  policy_version?: string;
+  timestamp?: string;
 }
+
+export type { ParsedDocumentMetadata, PipelineMetricsResponse };
 
 // ============ API Client ============
 
@@ -84,13 +110,13 @@ class ApiClient {
   private apiUrl: string;
 
   constructor() {
-    // Smart URL resolution with proper fallbacks
+    // Smart URL resolution without duplicating /api prefix (endpoints already start with /api)
     if (import.meta.env.VITE_API_URL) {
-      this.apiUrl = import.meta.env.VITE_API_URL;
+      this.apiUrl = String(import.meta.env.VITE_API_URL).replace(/\/+$/, '').replace(/\/api$/, '');
     } else if (import.meta.env.PROD) {
-      this.apiUrl = '/api'; // Production: relative to current host
+      this.apiUrl = ''; // Production: relative to current host (/api/* proxied by nginx)
     } else {
-      this.apiUrl = 'http://localhost:8000/api'; // Development: direct to backend
+      this.apiUrl = 'http://localhost:8000'; // Development: direct to backend
     }
   }
 
@@ -182,7 +208,7 @@ class ApiClient {
   async getSessionStatus(sessionId: string): Promise<SessionStatusResponse> {
     return this.request<SessionStatusResponse>(
       'GET',
-      `/api/auth/session`,
+      `/api/auth/session/${encodeURIComponent(sessionId)}`,
       { sessionId }
     );
   }
@@ -194,7 +220,7 @@ class ApiClient {
   async terminateSession(sessionId: string): Promise<void> {
     await this.request<{ message: string }>(
       'DELETE',
-      `/api/auth/session`,
+      `/api/auth/session/${encodeURIComponent(sessionId)}`,
       { sessionId }
     );
   }
@@ -289,17 +315,26 @@ class ApiClient {
     const processingTime = parseFloat(response.headers.get('X-Processing-Time') || '0');
     const geminiCalls = parseInt(response.headers.get('X-Gemini-Calls') || '0', 10);
 
-    // Parse token map from header (token IDs only, not values)
-    const tokenIds = tokensHeader ? tokensHeader.split(',').filter(t => t) : [];
-    console.log(`[API] PDF processing: ${pages} pages, ${tokenIds.length} tokens, ${geminiCalls} Gemini calls`);
-
-    // SECURITY: Fetch actual token mapping separately
-    // Note: This requires additional API call to retrieve token values
-    // For now, return structure with placeholder tokens
-    const tokens: Record<string, string> = {};
-    for (const tokenId of tokenIds) {
-      tokens[tokenId] = '[VALUE_SECURED_IN_VAULT]'; // Placeholder
+    // Parse token map from JSON header (falling back safely if comma-separated)
+    let tokens: Record<string, string> = {};
+    if (tokensHeader) {
+      try {
+        const parsed = JSON.parse(tokensHeader);
+        if (parsed && typeof parsed === 'object') {
+          tokens = parsed as Record<string, string>;
+        }
+      } catch {
+        for (const tokenId of tokensHeader.split(',').filter(Boolean)) {
+          tokens[tokenId.trim()] = '[VALUE_SECURED_IN_VAULT]';
+        }
+      }
     }
+
+    const vault = getVault();
+    if (vault.isReady() && Object.keys(tokens).length > 0) {
+      await vault.storeFromTokenMap(tokens);
+    }
+    console.log(`[API] PDF processing: ${pages} pages, ${Object.keys(tokens).length} tokens, ${geminiCalls} LLM calls`);
 
     return {
       pdf_bytes: pdfBytes,
@@ -332,7 +367,7 @@ class ApiClient {
   ): Promise<{ session_id: string; outputs: SanitizedOutput[] }> {
     return this.request(
       'GET',
-      `/api/sanitize/outputs`,
+      `/api/sanitize/outputs/session/${encodeURIComponent(sessionId)}`,
       { sessionId }
     );
   }
@@ -389,6 +424,16 @@ class ApiClient {
     return this.request<HealthCheckResponse>(
       'GET',
       '/api/health'
+    );
+  }
+
+  /**
+   * Pipeline observability metrics and version metadata
+   */
+  async getPipelineMetrics(): Promise<PipelineMetricsResponse> {
+    return this.request<PipelineMetricsResponse>(
+      'GET',
+      '/api/metrics'
     );
   }
 }
