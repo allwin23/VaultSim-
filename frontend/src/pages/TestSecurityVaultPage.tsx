@@ -214,13 +214,14 @@ export function TestSecurityVaultPage() {
 
       // Use proper chat endpoint
       const response = await apiClient.sendChat(testState.sessionId, processingId, userMessage);
-      const detokenizedAssistant = await detokenize(response.response);
+      const tokenizedReply = response.sanitized_response || response.verdict || response.response;
+      const detokenizedAssistant = await detokenize(tokenizedReply);
 
       setChatMessages((prev) => [
         ...prev,
         { 
           role: 'assistant', 
-          content: response.response, 
+          content: tokenizedReply, 
           detokenized: detokenizedAssistant,
           processingId 
         },
