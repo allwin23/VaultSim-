@@ -1,77 +1,44 @@
 # VaultSim
 
-A privacy-first document sanitization and processing system.
+A zero-API, privacy-first **encrypted computer-use & multi-agent courtroom platform** powered by a locally fine-tuned PyTorch CharCNN+BiGRU encryption/NER model, LangChain + LangGraph orchestration, and a client-side AES-256-GCM token vault.
 
-## 🏗️ Project Structure
+## Architecture
 
-```
-VaultSim/
-├── backend/                 # FastAPI backend application
-├── frontend/               # Frontend application
-├── infrastructure/         # Infrastructure components (database, redis, modal)
-├── tests/                  # Test files and data
-├── docs/                   # Documentation
-├── scripts/                # Utility scripts
-├── logs/                   # Log files
-└── docker-compose.yml      # Main docker configuration
-```
+- **Fine-Tuned Local SLM (`backend/app/services/finetuned_slm.py`):** 144,753-parameter PyTorch CharCNN + 2-layer BiGRU BIO tagger (`backend/app/models_weights/finetuned_pii_slm.pt`) trained in two stages (`training/finetune_slm.py`) across `PERSON`, `EMAIL`, `PHONE`, `SSN`, `ADDRESS`, `MONEY`, `SECRET`, and `CREDIT_CARD` entities with zero external API calls.
+- **Encrypted Computer-Use Harness (`backend/app/services/computer_agent_harness.py`):** Sandboxed filesystem, grep, allowlisted OS command execution (`shell=False`, metacharacter rejection), and leak-checked artifact writing wrapped inside a PBKDF2-derived `Fernet` vault and `LeakScanner`.
+- **LangChain + LangGraph Multi-Agent Courtroom (`backend/app/services/langchain_courtroom.py`):** 4-node `StateGraph` (`intake_analyst` -> `prosecutor` -> `defense` -> `judge`) operating strictly on tokenized evidence via scoped `StructuredTool`s.
+- **Multi-Format Parsing & Classification (`document_parser.py`, `text_classifier.py`):** Supports PDF (`pymupdf`), JSON, Markdown, deposition transcripts, and plain text across 5 legal document classes (`court_motion`, `deposition_transcript`, `contract_nda`, `judicial_opinion`, `evidentiary_notice`).
+- **Client-Side AES-256-GCM Vault (`frontend/src/utils/Vault.ts`):** Derives non-extractable keys via PBKDF2 (SHA-256, 100k iterations) and stores encrypted token mappings in IndexedDB.
 
-## 🚀 Quick Start
+## Quick Start
 
-1. **Start the services:**
-   ```bash
-   docker-compose up -d
-   ```
-
-2. **Create a session:**
-   ```bash
-   curl -X POST "http://localhost:8000/api/auth/session"
-   ```
-
-3. **Sanitize text:**
-   ```bash
-   curl -X POST \
-     -H "session-id: [SESSION_ID]" \
-     -H "processing-id: [UUID]" \
-     -H "Content-Type: application/json" \
-     -d '{"text":"Your text here"}' \
-     "http://localhost:8000/api/sanitize/text"
-   ```
-
-## 📚 API Documentation
-
-### Authentication
-- `POST /api/auth/session` - Create a new session
-
-### Sanitization
-- `POST /api/sanitize/text` - Sanitize text content
-- `POST /api/sanitize/pdf` - Sanitize PDF files
-- `GET /api/sanitize/outputs/{processing_id}` - Get outputs by processing ID
-- `GET /api/sanitize/outputs/session/{session_id}` - Get outputs by session
-
-### Health
-- `GET /api/health` - Health check endpoint
-
-## 🔧 Development
-
-### Backend
-- **Framework:** FastAPI
-- **Database:** PostgreSQL
-- **Cache:** Redis
-- **Sanitization:** Gemini AI
-
-### Environment Variables
-Create a `.env` file with:
-```
-GEMINI_API_KEY=your_gemini_api_key
-DATABASE_URL=postgresql://vaultsim:password@localhost:5432/vaultsim
-REDIS_URL=redis://localhost:6379
+### Local Development & Tests
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+.venv/bin/pytest -v
+.venv/bin/python evals/run_evals.py
 ```
 
-## 🧪 Testing
+### Frontend
+```bash
+npm --prefix frontend install
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+```
 
-Test files and data are located in the `tests/data/` directory.
+### Docker Compose
+```bash
+docker compose up -d --build
+```
 
-## 📝 License
+## API Endpoints
 
-[Add your license information here]
+- `POST /api/auth/session` — Create session + cryptographic challenge
+- `GET /api/auth/session/{session_id}` / `DELETE /api/auth/session/{session_id}` — Session status / termination
+- `POST /api/sanitize/text` — Parse, classify, and locally tokenize text
+- `POST /api/sanitize/pdf` — Parse, classify, tokenize, and physically redact PDF/text documents
+- `POST /api/chat` / `POST /api/courtroom/analyze` — LangChain + LangGraph multi-agent courtroom reasoning
+- `POST /api/computer/execute` — Encrypted computer-use LangGraph workflow over sandboxed workspace
+- `GET /api/health` & `GET /api/metrics` — Service health, model/policy versions, and rolling `p50`/`p95` telemetry
