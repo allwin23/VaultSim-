@@ -38,7 +38,7 @@ CONTEXTUAL_PII_PATTERNS: List[tuple[str, re.Pattern[str], float]] = [
     (
         "PERSON",
         re.compile(
-            r"(?:(?:Plaintiff|Defendant|Witness|Counsel|Mr\.|Ms\.|Mrs\.|Dr\.|Judge|Hon\.|Client|Signatory)\s+)"
+            r"(?:(?:Plaintiff|Defendant|Witness|Counsel|Mr\.|Ms\.|Mrs\.|Dr\.|Judge|Hon\.|Client|Signatory|Appellant|Respondent|Records\s+Custodian|Custodian|Recipient):?\s+)"
             r"([A-Z][a-z]{1,20}\s+[A-Z][a-z]{1,20})"
         ),
         0.88,

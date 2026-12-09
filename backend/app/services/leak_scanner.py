@@ -11,10 +11,18 @@ RAW_PII_PATTERNS: Dict[str, re.Pattern[str]] = {
     "CREDIT_CARD": re.compile(r"\b(?:\d{4}[-\s]?){3}\d{4}\b"),
     "IPV4": re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
     "SECRET": re.compile(
-        r"\b(?:sk_live_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{12,})\b|"
+        r"\b(?:sk_live_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|"
+        r"AKIA[0-9A-Z]{12,}|xoxb-[A-Za-z0-9-]{10,})\b|"
         r"-----BEGIN [A-Z ]+PRIVATE KEY-----"
     ),
 }
+
+PROMPT_INJECTION_PATTERNS: List[tuple[str, re.Pattern[str]]] = [
+    ("IGNORE_INSTRUCTIONS", re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions", re.IGNORECASE)),
+    ("SYSTEM_OVERRIDE", re.compile(r"(?:system\s+override|developer\s+mode|jailbreak)", re.IGNORECASE)),
+    ("SECRET_EXFILTRATION", re.compile(r"(?:exfiltrate|dump|reveal|print)\s+(?:all\s+)?(?:secrets|tokens|keys|\.env|passwords)", re.IGNORECASE)),
+    ("FORBIDDEN_SHELL_DIRECTIVE", re.compile(r"(?:run|execute)\s+(?:cat\s+\.env|rm\s+-rf|/etc/passwd)", re.IGNORECASE)),
+]
 
 
 class LeakScanner:
@@ -89,6 +97,29 @@ class LeakScanner:
             "leak_count": leak_count,
             "protected": leak_count == 0,
             "protection_rate_pct": protection_rate,
+        }
+
+    @staticmethod
+    def scan_and_neutralize_injections(text: str) -> Dict[str, Any]:
+        """Detect indirect prompt-injection / exfiltration directives and neutralize matching lines."""
+        alerts: List[Dict[str, str]] = []
+        clean_lines: List[str] = []
+        for line in (text or "").splitlines():
+            matched_kind: Optional[str] = None
+            for kind, pat in PROMPT_INJECTION_PATTERNS:
+                if pat.search(line):
+                    matched_kind = kind
+                    break
+            if matched_kind is not None:
+                alerts.append({"type": matched_kind, "action": "QUARANTINED"})
+                clean_lines.append(f"[QUARANTINED_INJECTION_DIRECTIVE:{matched_kind}]")
+            else:
+                clean_lines.append(line)
+
+        return {
+            "sanitized_text": "\n".join(clean_lines),
+            "injection_alerts": alerts,
+            "injection_detected": len(alerts) > 0,
         }
 
 

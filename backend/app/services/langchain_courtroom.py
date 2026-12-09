@@ -7,7 +7,7 @@ import json
 import re
 import secrets
 import time
-from typing import Any, Dict, List, Optional, TypedDict
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
 from cryptography.fernet import Fernet
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -45,17 +45,104 @@ def _derive_fernet_key(session_id: str, secret: str) -> bytes:
 
 class CourtroomLocalChatModel(BaseChatModel):
     """
-    Deterministic LangChain `BaseChatModel` for offline/reproducible courtroom reasoning.
+    Grounded extractive LangChain `BaseChatModel` for zero-API courtroom and workspace reasoning.
 
-    Executes the exact same LangChain LCEL prompt/chain graph as `ChatGoogleGenerativeAI`,
-    grounding responses strictly in tokenized evidence without external network calls.
+    Parses actual tokenized evidence lines, parsed document classifications, shell/file telemetry,
+    and adversarial arguments from the LangChain prompt messages rather than emitting static text.
     """
 
     role_name: str = Field(default="courtroom_agent")
 
     @property
     def _llm_type(self) -> str:
-        return "vaultsim-courtroom-local"
+        return "vaultsim-courtroom-grounded-local"
+
+    @staticmethod
+    def _extract_evidence_lines(text: str, keywords: Tuple[str, ...], limit: int = 3) -> List[str]:
+        skip_prefixes = (
+            "you are the ",
+            "never attempt ",
+            "base every claim",
+            "identify counter-arguments",
+            "produce a balanced",
+            "question:",
+            "intake brief:",
+            "intake:",
+            "claimant:",
+            "defense:",
+            "prosecution argument:",
+            "tokenized context:",
+            "evidence:",
+            "case files:",
+            "primary classification:",
+            "primary tokenized document:",
+            "inspect tokenized document",
+            "construct claimant",
+            "construct defense",
+            "synthesize claimant",
+            "[intake analyst]",
+            "[claimant counsel]",
+            "[defense counsel]",
+        )
+        # Unwrap JSON snippets embedded inside `Evidence Matches: [...]` or raw JSON list lines
+        expanded_lines: List[str] = []
+        for raw_line in (text or "").splitlines():
+            line = raw_line.strip()
+            payload_str = None
+            if line.startswith("Evidence Matches:"):
+                payload_str = line.split("Evidence Matches:", 1)[1].strip()
+            elif line.startswith("[{") and line.endswith("]"):
+                payload_str = line
+            if payload_str is not None:
+                try:
+                    items = json.loads(payload_str)
+                    if isinstance(items, list):
+                        for item in items:
+                            snip = str(item.get("snippet", ""))
+                            expanded_lines.extend(snip.splitlines())
+                        continue
+                except Exception:  # noqa: BLE001
+                    pass
+            expanded_lines.append(line)
+
+        candidates: List[str] = []
+        for raw_line in expanded_lines:
+            line = raw_line.strip()
+            low = line.lower()
+            if len(line) < 12 or any(low.startswith(pref) for pref in skip_prefixes):
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                continue
+            if any(kw in low for kw in keywords):
+                candidates.append(line[:220])
+        if not candidates:
+            for raw_line in expanded_lines:
+                line = raw_line.strip()
+                low = line.lower()
+                if len(line) >= 12 and "TOKEN_" in line and not any(low.startswith(pref) for pref in skip_prefixes):
+                    candidates.append(line[:220])
+        seen: set[str] = set()
+        unique: List[str] = []
+        for c in candidates:
+            if c not in seen:
+                seen.add(c)
+                unique.append(c)
+            if len(unique) >= limit:
+                break
+        return unique
+
+    @staticmethod
+    def _extract_classifications(text: str) -> List[str]:
+        found = re.findall(
+            r'"classification":\s*"([a-z_]+)"|"label":\s*"([a-z_]+)"|\b(?:as|in|on)\s+\[([a-z_]+)\]',
+            text or "",
+        )
+        labels: List[str] = []
+        for a, b, c in found:
+            lbl = a or b or c
+            if lbl and lbl not in labels:
+                labels.append(lbl)
+        return labels
 
     def _generate(
         self,
@@ -64,31 +151,58 @@ class CourtroomLocalChatModel(BaseChatModel):
         run_manager: Optional[CallbackManagerForLLMRun] = None,
         **kwargs: Any,
     ) -> ChatResult:
-        prompt_text = "\n".join(str(m.content) for m in messages)
-        tokens_cited = _extract_tokens_from_text(prompt_text)
-        citation_str = ", ".join(tokens_cited[:6]) if tokens_cited else "tokenized record"
+        human_text = "\n".join(str(m.content) for m in messages if m.type == "human") or "\n".join(
+            str(m.content) for m in messages
+        )
+        tokens_cited = _extract_tokens_from_text(human_text)
+        citation_str = ", ".join(tokens_cited[:6]) if tokens_cited else "none detected"
+        classes = self._extract_classifications(human_text)
+        class_str = ", ".join(classes) if classes else "general_legal"
         role = self.role_name.lower()
 
         if role in ("intake_analyst", "intake"):
+            key_lines = self._extract_evidence_lines(
+                human_text,
+                ("case no", "docket", "motion", "agreement", "opinion", "subpoena", "deposition", "tokenized"),
+            )
+            evidence_preview = " | ".join(key_lines) if key_lines else "No structured headings extracted."
             content = (
-                f"[Intake Analyst] Verified encrypted workspace files. Case records are classified and "
-                f"shielded under zero-raw-PII policy. Key tokenized identifiers observed: {citation_str}."
+                f"[Intake Analyst] Classified workspace records as [{class_str}] under zero-raw-PII "
+                f"policy. Shielded tokens in scope ({len(tokens_cited)}): {citation_str}. "
+                f"Extracted context: {evidence_preview}"
             )
         elif role == "prosecutor":
+            claim_lines = self._extract_evidence_lines(
+                human_text,
+                ("breach", "damages", "seeks", "moves", "order", "indemnify", "failed", "custody", "subpoena", "affirmed", "reversed"),
+            )
+            claim_preview = " | ".join(claim_lines) if claim_lines else "See tokenized record."
             content = (
-                f"[Claimant Counsel] Based on tokenized evidence ({citation_str}), the record establishes "
-                f"enforceable obligations, notice compliance, and documented breach/claim elements."
+                f"[Claimant Counsel] Grounded in [{class_str}] record ({citation_str}), claimant points "
+                f"to documented assertions: {claim_preview}"
             )
         elif role == "defense":
+            def_lines = self._extract_evidence_lines(
+                human_text,
+                ("dismiss", "precedent", "governing law", "excludes", "remanded", "sanctions", "blocked", "limits", "scope", "notice"),
+            )
+            def_preview = " | ".join(def_lines) if def_lines else "Standard evidentiary burden and scope limits apply."
             content = (
-                f"[Defense Counsel] Reviewing tokenized citations ({citation_str}), respondent asserts "
-                f"procedural strict-construction defenses, evidentiary scope limits, and mitigation factors."
+                f"[Defense Counsel] Challenging claims on [{class_str}] ({citation_str}), respondent highlights "
+                f"procedural/scope constraints: {def_preview}"
             )
         else:
+            verdict_lines = self._extract_evidence_lines(
+                human_text.replace("[Intake Analyst] ", "").replace("[Claimant Counsel] ", "").replace("[Defense Counsel] ", ""),
+                ("affirmed", "reversed", "remanded", "motion", "agreement", "subpoena", "damages", "breach", "blocked"),
+                limit=2,
+            )
+            summary_ref = " | ".join(verdict_lines) if verdict_lines else f"tokenized filings ({citation_str})"
             content = (
-                f"[Presiding Judge] Determination: Both parties' arguments over {citation_str} are evaluated "
-                f"within the encrypted harness. Claimant demonstrates prima facie factual grounding while "
-                f"Defense raises valid scope boundaries; recommend targeted evidentiary inspection on {citation_str}."
+                f"[Presiding Judge] Determination on [{class_str}]: Evaluated claimant and defense filings "
+                f"within the encrypted harness (shielded tokens: {citation_str}). Primary evidentiary basis: "
+                f"{summary_ref}. Ruling: Claims and defenses remain bounded to verified tokenized evidence "
+                f"with zero raw PII exposure."
             )
 
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content))])
@@ -255,7 +369,11 @@ class EncryptedAgentHarness:
         def search_tokenized_evidence(query: str) -> str:
             """Search tokenized case files for terms or token spans matching the query."""
             self.tool_audit_log.append({"tool": "search_tokenized_evidence", "arg": query})
-            keywords = [w.lower() for w in (query or "").split() if len(w) >= 3]
+            keywords = [
+                w.strip(".,;:?!\"'()[]").lower()
+                for w in (query or "").split()
+                if len(w.strip(".,;:?!\"'()[]")) >= 3
+            ]
             matches: List[Dict[str, Any]] = []
             for rec in self._tokenized_files.values():
                 lines = rec["tokenized_text"].splitlines()

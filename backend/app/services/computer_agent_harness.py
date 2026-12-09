@@ -42,6 +42,7 @@ class EncryptedComputerHarness(EncryptedAgentHarness):
 
     workspace_root: Path = field(default_factory=lambda: Path.cwd())
     blocked_access_attempts: List[Dict[str, str]] = field(default_factory=list)
+    injection_alerts: List[Dict[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -49,18 +50,26 @@ class EncryptedComputerHarness(EncryptedAgentHarness):
 
     def _resolve_safe_path(self, rel_path: str) -> Path:
         raw = (rel_path or ".").strip()
-        candidate = (self.workspace_root / raw).resolve()
-        if not candidate.is_relative_to(self.workspace_root):
+        lexical = self.workspace_root / raw
+        if ".." in Path(raw).parts:
             raise PermissionError(f"Path traversal blocked outside workspace: {rel_path}")
-        return candidate
+        resolved = lexical.resolve()
+        if not resolved.is_relative_to(self.workspace_root):
+            raise PermissionError(f"Symlink/path escape blocked outside workspace: {rel_path}")
+        return resolved
 
     def _is_blocked_path(self, rel_or_name: str) -> bool:
         lower = rel_or_name.replace("\\", "/").lower()
         return any(pat in lower for pat in self.policy.blocked_path_patterns)
 
     def _sanitize_and_store(self, text: str, *, context_label: str) -> tuple[str, int, Dict[str, Any]]:
+        inj = LeakScanner.scan_and_neutralize_injections(text)
+        if inj["injection_detected"]:
+            for alert in inj["injection_alerts"]:
+                self.injection_alerts.append({"context": context_label, **alert})
+
         sanitizer = CompactSLMSanitizer(use_finetuned_model=True)
-        res = sanitizer.sanitize(text, session_id=self.session_id, use_llm=False)
+        res = sanitizer.sanitize(inj["sanitized_text"], session_id=self.session_id, use_llm=False)
 
         current_map = self._decrypt_token_map()
         sanitized_out = res.sanitized_text
@@ -448,7 +457,15 @@ class EncryptedComputerAgentSystem:
         for rel in files_to_read:
             read_summaries.append(tools["computer_read_file"].invoke({"rel_path": rel}))
 
-        grep_hits = tools["computer_grep_files"].invoke({"query": safe_task.split()[0] if safe_task.split() else ""})
+        # Extract high-signal query keywords from task instead of taking a blind single word
+        stop_words = {"the", "and", "for", "with", "from", "into", "that", "this", "without", "inspect", "files"}
+        task_keywords = [
+            w.strip(".,;:?!\"'").lower()
+            for w in safe_task.split()
+            if len(w.strip(".,;:?!\"'")) >= 4 and w.strip(".,;:?!\"'").lower() not in stop_words
+        ]
+        grep_query = task_keywords[0] if task_keywords else ""
+        grep_hits = tools["computer_grep_files"].invoke({"query": grep_query})
 
         workspace_context = (
             f"Workspace Listing: {dir_listing}\n"
@@ -632,6 +649,7 @@ class EncryptedComputerAgentSystem:
             "tokens": client_tokens,
             "tool_audit_log": harness.tool_audit_log,
             "blocked_access_attempts": harness.blocked_access_attempts,
+            "injection_alerts": harness.injection_alerts,
             "protection": {
                 "protected": all_leaks == 0,
                 "protection_rate_pct": protection_rate,

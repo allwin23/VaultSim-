@@ -167,7 +167,7 @@ class DocumentParser:
             if not stripped:
                 continue
             if HEADING_RE.match(stripped) and len(stripped) <= 80:
-                if current_lines:
+                if current_lines or current_heading != "Body":
                     sections.append(
                         {"heading": current_heading, "content": "\n".join(current_lines).strip()}
                     )
