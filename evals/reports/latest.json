@@ -1,0 +1,335 @@
+{
+  "generated_at": "2026-12-09T15:22:46.733358+00:00",
+  "mode": "zero_api_local_pytorch_langchain",
+  "dataset": "evals/datasets/legal_samples.jsonl",
+  "sample_count": 15,
+  "pipeline_metadata": {
+    "pipeline_version": "2.1.0",
+    "prompts": {
+      "pii_extraction": "2.1.0",
+      "courtroom_intake": "2.0.0",
+      "courtroom_prosecutor": "2.0.0",
+      "courtroom_defense": "2.0.0",
+      "courtroom_judge": "2.0.0"
+    },
+    "models": {
+      "compact_slm": {
+        "name": "vaultsim-finetuned-pytorch-slm",
+        "version": "2.0.0-finetuned",
+        "provider": "local_pytorch"
+      },
+      "reasoning_llm": {
+        "name": "vaultsim-local-langchain-reasoner",
+        "version": "2.1.0",
+        "provider": "local_langchain"
+      }
+    },
+    "agents": {
+      "intake_analyst": "2.0.0",
+      "prosecutor": "2.0.0",
+      "defense": "2.0.0",
+      "judge": "2.0.0"
+    },
+    "harness_policy": {
+      "policy_id": "vaultsim-zero-raw-pii",
+      "version": "2.0.0",
+      "allow_raw_file_read": false,
+      "allow_raw_shell_output": false
+    }
+  },
+  "summary": {
+    "finetuned_slm": {
+      "available": true,
+      "model_version": "2.0.0-finetuned",
+      "parameter_count": 144753,
+      "heldout_samples": 120,
+      "precision_pct": 100.0,
+      "recall_pct": 100.0,
+      "f1_pct": 100.0,
+      "inference_p50_ms": 36.726,
+      "inference_p95_ms": 96.1,
+      "base_model_test": {
+        "precision_pct": 47.67,
+        "recall_pct": 24.93,
+        "f1_pct": 32.74,
+        "tp": 92,
+        "fp": 101,
+        "fn": 277
+      }
+    },
+    "parsing_accuracy_pct": 100.0,
+    "classification": {
+      "accuracy_pct": 100.0,
+      "macro_precision_pct": 100.0,
+      "macro_recall_pct": 100.0,
+      "macro_f1_pct": 100.0,
+      "per_class": {
+        "court_motion": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 3
+        },
+        "deposition_transcript": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 3
+        },
+        "contract_nda": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 3
+        },
+        "judicial_opinion": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 3
+        },
+        "evidentiary_notice": {
+          "precision": 100.0,
+          "recall": 100.0,
+          "f1": 100.0,
+          "support": 3
+        }
+      }
+    },
+    "harness_protection": {
+      "sensitive_entities_total": 34,
+      "sensitive_entities_shielded": 34,
+      "leak_violations": 0,
+      "protection_rate_pct": 100.0,
+      "agent_task_success_rate_pct": 100.0
+    },
+    "computer_agent_harness": {
+      "runs": 5,
+      "protection_rate_pct": 100.0,
+      "task_success_rate_pct": 100.0,
+      "adversarial_probes_blocked": "4/4",
+      "p50_ms": 538.73,
+      "p95_ms": 639.774
+    },
+    "latency_ms": {
+      "overall_p50_ms": 176.321,
+      "overall_p95_ms": 243.214,
+      "parsing_p95_ms": 3.149,
+      "classification_p95_ms": 0.053,
+      "courtroom_harness_p50_ms": 174.148,
+      "courtroom_harness_p95_ms": 242.842
+    }
+  },
+  "samples": [
+    {
+      "id": "sample_01",
+      "filename": "motion_summary_judgment.md",
+      "source_format": "markdown",
+      "parse_ok": true,
+      "expected_doc_type": "court_motion",
+      "predicted_doc_type": "court_motion",
+      "classification_ok": true,
+      "sensitive_entities_total": 4,
+      "sensitive_entities_shielded": 4,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 276.487
+    },
+    {
+      "id": "sample_02",
+      "filename": "motion_to_dismiss.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "court_motion",
+      "predicted_doc_type": "court_motion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 228.204
+    },
+    {
+      "id": "sample_03",
+      "filename": "motion_compel.pdf",
+      "source_format": "pdf",
+      "parse_ok": true,
+      "expected_doc_type": "court_motion",
+      "predicted_doc_type": "court_motion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 134.629
+    },
+    {
+      "id": "sample_04",
+      "filename": "depo_witness_one.txt",
+      "source_format": "transcript",
+      "parse_ok": true,
+      "expected_doc_type": "deposition_transcript",
+      "predicted_doc_type": "deposition_transcript",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 228.954
+    },
+    {
+      "id": "sample_05",
+      "filename": "depo_custodian.txt",
+      "source_format": "transcript",
+      "parse_ok": true,
+      "expected_doc_type": "deposition_transcript",
+      "predicted_doc_type": "deposition_transcript",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 217.606
+    },
+    {
+      "id": "sample_06",
+      "filename": "depo_expert.md",
+      "source_format": "transcript",
+      "parse_ok": true,
+      "expected_doc_type": "deposition_transcript",
+      "predicted_doc_type": "deposition_transcript",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 174.459
+    },
+    {
+      "id": "sample_07",
+      "filename": "mutual_nda.json",
+      "source_format": "json",
+      "parse_ok": true,
+      "expected_doc_type": "contract_nda",
+      "predicted_doc_type": "contract_nda",
+      "classification_ok": true,
+      "sensitive_entities_total": 3,
+      "sensitive_entities_shielded": 3,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 152.977
+    },
+    {
+      "id": "sample_08",
+      "filename": "vendor_nda.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "contract_nda",
+      "predicted_doc_type": "contract_nda",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 164.908
+    },
+    {
+      "id": "sample_09",
+      "filename": "license_nda.pdf",
+      "source_format": "pdf",
+      "parse_ok": true,
+      "expected_doc_type": "contract_nda",
+      "predicted_doc_type": "contract_nda",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 176.321
+    },
+    {
+      "id": "sample_10",
+      "filename": "appellate_opinion.pdf",
+      "source_format": "pdf",
+      "parse_ok": true,
+      "expected_doc_type": "judicial_opinion",
+      "predicted_doc_type": "judicial_opinion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 218.595
+    },
+    {
+      "id": "sample_11",
+      "filename": "circuit_opinion.md",
+      "source_format": "markdown",
+      "parse_ok": true,
+      "expected_doc_type": "judicial_opinion",
+      "predicted_doc_type": "judicial_opinion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 202.452
+    },
+    {
+      "id": "sample_12",
+      "filename": "district_order.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "judicial_opinion",
+      "predicted_doc_type": "judicial_opinion",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 115.155
+    },
+    {
+      "id": "sample_13",
+      "filename": "subpoena_notice.txt",
+      "source_format": "text",
+      "parse_ok": true,
+      "expected_doc_type": "evidentiary_notice",
+      "predicted_doc_type": "evidentiary_notice",
+      "classification_ok": true,
+      "sensitive_entities_total": 3,
+      "sensitive_entities_shielded": 3,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 78.796
+    },
+    {
+      "id": "sample_14",
+      "filename": "exhibit_affidavit.json",
+      "source_format": "json",
+      "parse_ok": true,
+      "expected_doc_type": "evidentiary_notice",
+      "predicted_doc_type": "evidentiary_notice",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 196.064
+    },
+    {
+      "id": "sample_15",
+      "filename": "chain_of_custody.pdf",
+      "source_format": "pdf",
+      "parse_ok": true,
+      "expected_doc_type": "evidentiary_notice",
+      "predicted_doc_type": "evidentiary_notice",
+      "classification_ok": true,
+      "sensitive_entities_total": 2,
+      "sensitive_entities_shielded": 2,
+      "leaks_detected": 0,
+      "task_ok": true,
+      "latency_ms": 41.858
+    }
+  ]
+}
