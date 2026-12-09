@@ -21,7 +21,7 @@ export class InputValidator {
     }
 
     // Remove potential injection attempts
-    const sanitized = sessionId.trim().replace(/[<>\"'&]/g, '');
+    const sanitized = sessionId.trim().replace(/[<>"'&]/g, '');
     
     // Check minimum length and format
     if (sanitized.length < 8) {
@@ -51,7 +51,7 @@ export class InputValidator {
       return { isValid: false, error: 'Challenge is required' };
     }
 
-    const sanitized = challenge.trim().replace(/[<>\"'&]/g, '');
+    const sanitized = challenge.trim().replace(/[<>"'&]/g, '');
     
     if (sanitized.length < 16) {
       return { isValid: false, error: 'Challenge too short' };
@@ -121,7 +121,7 @@ export class InputValidator {
       .replace(/\.\./g, '')
       .replace(/\//g, '_')
       .replace(/\\/g, '_')
-      .replace(/[<>:\"|?*]/g, '');
+      .replace(/[<>:"|?*]/g, '');
 
     // Only allow alphanumerics, spaces, dots, hyphens, underscores
     const filenamePattern = /^[a-zA-Z0-9 .\-_]+$/;
@@ -170,14 +170,14 @@ export class InputValidator {
       return { isValid: false, error: 'Token is required' };
     }
 
-    const sanitized = token.trim().replace(/[<>\"'&]/g, '');
+    const sanitized = token.trim().replace(/[<>"'&]/g, '');
     
     if (sanitized.length === 0) {
       return { isValid: false, error: 'Token cannot be empty' };
     }
 
-    // Token format: TOKEN_[alphanumeric]
-    const tokenPattern = /^TOKEN_[a-zA-Z0-9]+$/;
+    // Token format: TOKEN_<TYPE>_<HASH> or TOKEN_<alphanumeric>
+    const tokenPattern = /^TOKEN_[a-zA-Z0-9_]+$/;
     if (!tokenPattern.test(sanitized)) {
       return { isValid: false, error: 'Invalid token format' };
     }
@@ -193,7 +193,7 @@ export class InputValidator {
       return { isValid: false, error: 'Processing ID is required' };
     }
 
-    const sanitized = processingId.trim().replace(/[<>\"'&]/g, '');
+    const sanitized = processingId.trim().replace(/[<>"'&]/g, '');
     
     if (sanitized.length < 8 || sanitized.length > 128) {
       return { isValid: false, error: 'Invalid processing ID length' };
@@ -224,11 +224,14 @@ export class InputValidator {
       sanitized = sanitized.substring(0, maxLength);
     }
 
-    // Remove potentially dangerous characters
-    sanitized = sanitized
-      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '') // Control characters
-      .replace(/[\uFFFE\uFFFF]/g, '') // Invalid Unicode
-      .replace(/[<>\"'&]/g, ''); // HTML special chars
+    // Remove potentially dangerous control characters and HTML special chars
+    sanitized = Array.from(sanitized)
+      .filter((ch) => {
+        const code = ch.charCodeAt(0);
+        return code >= 32 && code !== 127 && code !== 0xFFFE && code !== 0xFFFF;
+      })
+      .join('')
+      .replace(/[<>"'&]/g, '');
 
     return { isValid: true, sanitized };
   }
