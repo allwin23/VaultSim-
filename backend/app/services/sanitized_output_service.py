@@ -1,8 +1,7 @@
-from sqlalchemy.orm import Session, sessionmaker
-from app.models.sanitized_output import SanitizedOutput
-from app.core.database import SessionLocal
-import uuid
 from typing import List
+
+from app.core.database import SessionLocal
+from app.models.sanitized_output import SanitizedOutput
 
 
 class SanitizedOutputService:
@@ -16,11 +15,8 @@ class SanitizedOutputService:
         processing_id: str,
         input_type: str,
         tokenized_content: str,
-        engine: str = "gemini",
+        engine: str = "vaultsim-finetuned-pytorch-slm",
     ):
-        """
-        Generic method to store any sanitized output
-        """
         try:
             sanitized_record = SanitizedOutput(
                 session_id=session_id,
@@ -29,13 +25,11 @@ class SanitizedOutputService:
                 tokenized_content=tokenized_content,
                 engine=engine,
             )
-
             self.db.add(sanitized_record)
             self.db.commit()
-
-        except Exception as e:
+        except Exception as exc:
             self.db.rollback()
-            raise e
+            raise exc
         finally:
             if self.should_close_db:
                 self.db.close()
@@ -45,11 +39,8 @@ class SanitizedOutputService:
         session_id: str,
         processing_id: str,
         sanitized_text: str,
-        engine: str = "gemini",
+        engine: str = "vaultsim-finetuned-pytorch-slm",
     ):
-        """
-        Store sanitized text output
-        """
         self.store_output(
             session_id=session_id,
             processing_id=processing_id,
@@ -64,14 +55,10 @@ class SanitizedOutputService:
         processing_id: str,
         pdf_bytes: bytes,
         tokens: List[str],
-        engine: str = "gemini",
+        engine: str = "vaultsim-finetuned-pytorch-slm",
     ):
-        """
-        Store PDF output with tokenized content
-        """
-        # Convert tokens to string for storage
+        del pdf_bytes  # Only tokenized placeholders are persisted, never raw PDF bytes
         tokenized_content = " ".join(tokens)
-
         self.store_output(
             session_id=session_id,
             processing_id=processing_id,
@@ -81,26 +68,25 @@ class SanitizedOutputService:
         )
 
     def get_outputs_by_processing_id(self, processing_id: str) -> List[SanitizedOutput]:
-        """
-        Get all outputs for a specific processing ID (for LLM context building)
-        """
-        with self.db as session:
-            outputs = (
-                session.query(SanitizedOutput)
+        try:
+            return (
+                self.db.query(SanitizedOutput)
                 .filter(SanitizedOutput.processing_id == processing_id)
                 .order_by(SanitizedOutput.created_at)
                 .all()
             )
-            return outputs
+        finally:
+            if self.should_close_db:
+                self.db.close()
 
     def get_outputs_by_session(self, session_id: str) -> List[SanitizedOutput]:
-        """
-        Get all outputs for a session
-        """
-        with self.db as session:
+        try:
             return (
-                session.query(SanitizedOutput)
+                self.db.query(SanitizedOutput)
                 .filter(SanitizedOutput.session_id == session_id)
                 .order_by(SanitizedOutput.created_at.desc())
                 .all()
             )
+        finally:
+            if self.should_close_db:
+                self.db.close()
